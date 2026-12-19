@@ -1,0 +1,120 @@
+{
+ "body": {
+  "changes": {
+   "fixed": [
+    {
+     "displayId": "REPO-2",
+     "name": "resetsPassword",
+     "testCaseId": 72
+    }
+   ],
+   "newlyFailing": [
+    {
+     "displayId": "REPO-1",
+     "name": "logsIn",
+     "testCaseId": 71
+    }
+   ]
+  },
+  "latestLaunch": {
+   "brokenTests": 0,
+   "failedTests": 1,
+   "id": 9,
+   "name": "run-2",
+   "number": 2,
+   "passedTests": 2,
+   "skippedTests": 0,
+   "totalTests": 3,
+   "unknownTests": 0
+  },
+  "previousLaunch": {
+   "brokenTests": 0,
+   "failedTests": 1,
+   "id": 8,
+   "name": "run-1",
+   "number": 1,
+   "passedTests": 2,
+   "skippedTests": 0,
+   "totalTests": 3,
+   "unknownTests": 0
+  },
+  "requirementCounts": {
+   "failing": 1,
+   "passing": 2,
+   "unverified": 2
+  },
+  "specCounts": {
+   "failing": 1,
+   "passing": 0,
+   "unverified": 1
+  },
+  "specs": [
+   {
+    "failedTests": [],
+    "id": 2,
+    "path": "openspec/specs/billing/spec.md",
+    "requirementMarkers": false,
+    "requirements": [
+     {
+      "failedTests": [],
+      "id": 5,
+      "name": "Invoice",
+      "status": "unverified",
+      "tests": 0
+     }
+    ],
+    "skippedTests": [],
+    "status": "unverified",
+    "tests": 0,
+    "title": "billing"
+   },
+   {
+    "failedTests": [
+     "logsIn"
+    ],
+    "id": 1,
+    "path": "openspec/specs/user-auth/spec.md",
+    "requirementMarkers": true,
+    "requirements": [
+     {
+      "failedTests": [
+       "logsIn"
+      ],
+      "id": 1,
+      "name": "Login",
+      "status": "failing",
+      "tests": 1
+     },
+     {
+      "failedTests": [],
+      "id": 2,
+      "name": "Password reset",
+      "status": "passing",
+      "tests": 1
+     },
+     {
+      "failedTests": [],
+      "id": 3,
+      "name": "Logout",
+      "status": "passing",
+      "tests": 1
+     },
+     {
+      "failedTests": [],
+      "id": 4,
+      "name": "Two-factor",
+      "status": "unverified",
+      "tests": 0
+     }
+    ],
+    "skippedTests": [],
+    "status": "failing",
+    "tests": 3,
+    "title": "user-auth"
+   }
+  ]
+ },
+ "method": "GET",
+ "path": "/api/projects/2/overview",
+ "status": 200
+}

@@ -1,0 +1,3 @@
+Asserting name == 'dragon' — this is a deliberate failure
+PUT /pet
+Response: status=200

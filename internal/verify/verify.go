@@ -21,7 +21,8 @@ type Counts struct {
 	Unverified int `json:"unverified"`
 }
 
-func (c *Counts) add(status string) {
+// Add counts one item of the given status.
+func (c *Counts) Add(status string) {
 	switch status {
 	case Passing:
 		c.Passing++
@@ -105,12 +106,12 @@ func overlap(file, test []string, baseLen int) int {
 	return 0
 }
 
-// statusOf mirrors the server rule: failing if any linked test failed,
+// StatusOf mirrors the server rule: failing if any linked test failed,
 // passing only if every one passed, otherwise unverified.
-func statusOf(tests []Test) (status string, failed, skipped []string) {
+func StatusOf(tests []Test) (status string, failed, skipped []string) {
 	for _, t := range tests {
 		switch t.Status {
-		case "failed":
+		case "failed", "broken":
 			failed = append(failed, t.Name)
 		case "passed":
 		default: // skipped or unknown: proves nothing
@@ -126,12 +127,25 @@ func statusOf(tests []Test) (status string, failed, skipped []string) {
 	return Unverified, nil, skipped
 }
 
-// Compute links tests to specs and requirements through the markers.
-func Compute(specs []Spec, markers []Marker, tests []Test) Result {
-	res := Result{Tests: map[string]int{}, Markers: len(markers)}
-	for _, t := range tests {
-		res.Tests[t.Status]++
-	}
+// Link is what one or more markers establish: these tests are evidence for
+// this spec, or for one requirement of it.
+type Link struct {
+	Spec        string   `json:"spec"`
+	Requirement string   `json:"requirement,omitempty"` // empty: the spec as a whole
+	TestIDs     []string `json:"testIds"`
+}
+
+// linked resolves markers against specs and reported tests. Spec-level
+// entries hold every test of a spec, including those of its requirements.
+type linked struct {
+	spec      map[string][]Test
+	req       map[string]map[string][]Test
+	errors    []string
+	unmatched []string
+}
+
+func link(specs []Spec, markers []Marker, tests []Test) linked {
+	out := linked{spec: map[string][]Test{}, req: map[string]map[string][]Test{}}
 
 	// Which marked files does each test come from? The closest path match wins.
 	// shortcut: matching is by name, so two files with the same base name in
@@ -162,10 +176,10 @@ func Compute(specs []Spec, markers []Marker, tests []Test) Result {
 	}
 	for file := range fileSegs {
 		if len(byFile[file]) == 0 {
-			res.UnmatchedFiles = append(res.UnmatchedFiles, file)
+			out.unmatched = append(out.unmatched, file)
 		}
 	}
-	sort.Strings(res.UnmatchedFiles)
+	sort.Strings(out.unmatched)
 
 	known := map[string]map[string]string{} // spec id → normalized requirement → name
 	for _, s := range specs {
@@ -174,44 +188,76 @@ func Compute(specs []Spec, markers []Marker, tests []Test) Result {
 			known[s.ID][normalize(r)] = r
 		}
 	}
-	specTests := map[string][]Test{}
-	reqTests := map[string]map[string][]Test{}
-	linked := map[string]bool{} // a file's tests count once per spec and per requirement
+	seen := map[string]bool{} // a file's tests count once per spec and per requirement
 	for _, m := range markers {
 		reqs, ok := known[m.Spec]
 		if !ok {
-			res.MarkerErrors = append(res.MarkerErrors, fmt.Sprintf("%s:%d: unknown spec %q", m.File, m.Line, m.Spec))
+			out.errors = append(out.errors, fmt.Sprintf("%s:%d: unknown spec %q", m.File, m.Line, m.Spec))
 			continue
 		}
-		if key := m.Spec + "\x00" + m.File; !linked[key] {
-			linked[key] = true
-			specTests[m.Spec] = append(specTests[m.Spec], byFile[m.File]...)
+		if key := m.Spec + "\x00" + m.File; !seen[key] {
+			seen[key] = true
+			out.spec[m.Spec] = append(out.spec[m.Spec], byFile[m.File]...)
 		}
 		if m.Requirement == "" {
 			continue
 		}
 		name, ok := reqs[normalize(m.Requirement)]
 		if !ok {
-			res.MarkerErrors = append(res.MarkerErrors, fmt.Sprintf("%s:%d: unknown requirement %q in spec %q", m.File, m.Line, m.Requirement, m.Spec))
+			out.errors = append(out.errors, fmt.Sprintf("%s:%d: unknown requirement %q in spec %q", m.File, m.Line, m.Requirement, m.Spec))
 			continue
 		}
-		if reqTests[m.Spec] == nil {
-			reqTests[m.Spec] = map[string][]Test{}
+		if out.req[m.Spec] == nil {
+			out.req[m.Spec] = map[string][]Test{}
 		}
-		if key := m.Spec + "\x00" + name + "\x00" + m.File; !linked[key] {
-			linked[key] = true
-			reqTests[m.Spec][name] = append(reqTests[m.Spec][name], byFile[m.File]...)
+		if key := m.Spec + "\x00" + name + "\x00" + m.File; !seen[key] {
+			seen[key] = true
+			out.req[m.Spec][name] = append(out.req[m.Spec][name], byFile[m.File]...)
 		}
 	}
+	return out
+}
 
+// Links is the marker evidence in the form a server stores: which test ids
+// stand behind each spec and requirement. Marker errors are returned too, so
+// a caller can refuse to send links it could not resolve.
+func Links(specs []Spec, markers []Marker, tests []Test) (links []Link, markerErrors []string) {
+	l := link(specs, markers, tests)
+	ids := func(tests []Test) []string {
+		out := make([]string, 0, len(tests))
+		for _, t := range tests {
+			out = append(out, t.ID)
+		}
+		return out
+	}
 	for _, s := range specs {
-		sr := SpecResult{ID: s.ID, Tests: len(specTests[s.ID]), RequirementMarkers: len(reqTests[s.ID]) > 0, Requirements: []Requirement{}}
-		sr.Status, sr.FailedTests, sr.SkippedTests = statusOf(specTests[s.ID])
-		res.SpecCounts.add(sr.Status)
+		if len(l.spec[s.ID]) > 0 {
+			links = append(links, Link{Spec: s.ID, TestIDs: ids(l.spec[s.ID])})
+		}
 		for _, name := range s.Requirements {
-			r := Requirement{Name: name, Tests: len(reqTests[s.ID][name])}
-			r.Status, r.FailedTests, r.SkippedTests = statusOf(reqTests[s.ID][name])
-			res.RequirementCount.add(r.Status)
+			if len(l.req[s.ID][name]) > 0 {
+				links = append(links, Link{Spec: s.ID, Requirement: name, TestIDs: ids(l.req[s.ID][name])})
+			}
+		}
+	}
+	return links, l.errors
+}
+
+// Compute links tests to specs and requirements through the markers.
+func Compute(specs []Spec, markers []Marker, tests []Test) Result {
+	l := link(specs, markers, tests)
+	res := Result{Tests: map[string]int{}, Markers: len(markers), MarkerErrors: l.errors, UnmatchedFiles: l.unmatched}
+	for _, t := range tests {
+		res.Tests[t.Status]++
+	}
+	for _, s := range specs {
+		sr := SpecResult{ID: s.ID, Tests: len(l.spec[s.ID]), RequirementMarkers: len(l.req[s.ID]) > 0, Requirements: []Requirement{}}
+		sr.Status, sr.FailedTests, sr.SkippedTests = StatusOf(l.spec[s.ID])
+		res.SpecCounts.Add(sr.Status)
+		for _, name := range s.Requirements {
+			r := Requirement{Name: name, Tests: len(l.req[s.ID][name])}
+			r.Status, r.FailedTests, r.SkippedTests = StatusOf(l.req[s.ID][name])
+			res.RequirementCount.Add(r.Status)
 			sr.Requirements = append(sr.Requirements, r)
 		}
 		res.Specs = append(res.Specs, sr)
@@ -221,7 +267,7 @@ func Compute(specs []Spec, markers []Marker, tests []Test) Result {
 
 // Print writes the human-readable summary.
 func (r Result) Print(w io.Writer) {
-	fmt.Fprintf(w, "Tests:        %d passed, %d failed, %d skipped\n", r.Tests["passed"], r.Tests["failed"], r.Tests["skipped"]+r.Tests["unknown"])
+	fmt.Fprintf(w, "Tests:        %d passed, %d failed, %d skipped\n", r.Tests["passed"], r.Tests["failed"]+r.Tests["broken"], r.Tests["skipped"]+r.Tests["unknown"])
 	if len(r.Specs) == 0 {
 		return
 	}

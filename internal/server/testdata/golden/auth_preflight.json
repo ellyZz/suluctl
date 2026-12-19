@@ -1,0 +1,14 @@
+{
+ "body": {
+  "billingUiEnabled": true,
+  "deploymentMode": "SAAS",
+  "ldapEnabled": false,
+  "oidcEnabled": false,
+  "oidcProviderKind": null,
+  "oidcProviderLabel": null,
+  "registrationEnabled": true
+ },
+ "method": "POST",
+ "path": "/api/auth/preflight",
+ "status": 200
+}

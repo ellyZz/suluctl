@@ -1,0 +1,48 @@
+{
+ "body": {
+  "root": {
+   "children": [],
+   "count": 2,
+   "fieldId": null,
+   "folderId": null,
+   "testResults": [
+    {
+     "assigneeUserId": null,
+     "assigneeUsername": null,
+     "automationStatus": "AUTOMATED",
+     "displayId": "PET-1",
+     "durationMs": 1218,
+     "flaky": false,
+     "retryCount": 0,
+     "startTime": "2026-06-13T11:33:17.186",
+     "status": "FAILED",
+     "testCaseId": 71,
+     "testId": "PETSTORE-017",
+     "testName": "Update pet expects name dragon (intentionally failing)",
+     "testResultId": 200
+    },
+    {
+     "assigneeUserId": null,
+     "assigneeUsername": null,
+     "automationStatus": "AUTOMATED",
+     "displayId": "PET-2",
+     "durationMs": 1222,
+     "flaky": false,
+     "retryCount": 0,
+     "startTime": "2026-08-10T07:49:13.745",
+     "status": "PASSED",
+     "testCaseId": 72,
+     "testId": "petstore.StoreInventoryDeepTests.inventory_hasSoldKey",
+     "testName": "Inventory contains key 'sold'",
+     "testResultId": 212
+    }
+   ],
+   "value": null
+  },
+  "totalResults": 2,
+  "truncated": false
+ },
+ "method": "POST",
+ "path": "/api/launches/8/tree",
+ "status": 200
+}

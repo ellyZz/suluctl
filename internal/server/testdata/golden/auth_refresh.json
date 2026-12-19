@@ -1,0 +1,8 @@
+{
+ "body": {
+  "accessToken": "<token>"
+ },
+ "method": "POST",
+ "path": "/api/auth/refresh",
+ "status": 200
+}

@@ -1,0 +1,14 @@
+{
+ "body": [
+  {
+   "displayId": "REPO-2",
+   "failedRuns": 2,
+   "name": "rejectsBadPassword",
+   "testCaseId": 72,
+   "totalRuns": 2
+  }
+ ],
+ "method": "GET",
+ "path": "/api/projects/2/analytics/failing-tests?limit=5&period=30d",
+ "status": 200
+}

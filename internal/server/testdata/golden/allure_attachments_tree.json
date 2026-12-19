@@ -1,0 +1,16 @@
+{
+ "body": [
+  {
+   "contentType": "LOG",
+   "createdAt": "2026-12-19T21:46:26.039997",
+   "fileName": "6092a8d3-a040-48f8-ac6e-1a154d1ed79f-attachment.md",
+   "fileSize": 2857,
+   "fileType": "text/markdown",
+   "id": 1,
+   "testResultId": 208
+  }
+ ],
+ "method": "GET",
+ "path": "/api/test-results/200/attachments/tree",
+ "status": 200
+}

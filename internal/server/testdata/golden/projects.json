@@ -1,0 +1,112 @@
+{
+ "body": [
+  {
+   "autoCloseFinishedAfterHours": 1,
+   "createdAt": "2026-12-19T21:00:09.535901",
+   "createdById": 1,
+   "createdByUsername": "admin",
+   "currentUserCanEdit": true,
+   "currentUserIsAdmin": true,
+   "currentUserPermissions": [
+    "checklists.delete",
+    "checklists.edit",
+    "checklists.purge",
+    "checklists.restore",
+    "defects.close",
+    "defects.delete",
+    "defects.edit",
+    "launches.close",
+    "launches.delete",
+    "launches.edit",
+    "launches.purge",
+    "launches.restore",
+    "project.administer",
+    "specifications.delete",
+    "specifications.edit",
+    "testcases.delete",
+    "testcases.edit",
+    "testcases.purge",
+    "testcases.restore",
+    "testplans.delete",
+    "testplans.edit"
+   ],
+   "defaultMemberRoleId": null,
+   "defaultMemberRoleName": null,
+   "description": "Welcome to the Demo project \u2014 a guided tour of Sulu TMS.\n\nThis sandbox showcases the full workflow: structured test cases organised across three attribute trees, parameterised steps with expected results, a mix of manual and automated coverage, and live launches with real test results streaming through WebSocket.\n\nExplore the Test Cases tree to see how the same suite reshapes itself under different groupings (by Component, by Layer, by Suite). Open a launch from the Launches tab to inspect a finished run, or watch the IN_PROGRESS launch tick through results in real time on Home.",
+   "id": 1,
+   "ingestCaseCreationMode": "MATCH_ONLY",
+   "isPublic": true,
+   "key": "DEMO",
+   "links": [
+    {
+     "label": "Jira",
+     "url": "https://www.atlassian.com/software/jira"
+    },
+    {
+     "label": "GitHub",
+     "url": "https://github.com"
+    },
+    {
+     "label": "Confluence",
+     "url": "https://www.atlassian.com/software/confluence"
+    }
+   ],
+   "name": "Demo",
+   "stuckInProgressTimeoutHours": 1,
+   "testCaseOrgMode": "ATTRIBUTE",
+   "updatedAt": "2026-12-19T21:00:09.535905",
+   "workspaceId": "19ee2df6-eccc-45f7-a045-113bd5781c16",
+   "workspaceName": "DEMO_WORKSPACE",
+   "workspaceSlug": "demo-workspace"
+  },
+  {
+   "autoCloseFinishedAfterHours": 1,
+   "createdAt": "2026-12-19T21:00:47.448363",
+   "createdById": 1,
+   "createdByUsername": "admin",
+   "currentUserCanEdit": true,
+   "currentUserIsAdmin": true,
+   "currentUserPermissions": [
+    "checklists.delete",
+    "checklists.edit",
+    "checklists.purge",
+    "checklists.restore",
+    "defects.close",
+    "defects.delete",
+    "defects.edit",
+    "launches.close",
+    "launches.delete",
+    "launches.edit",
+    "launches.purge",
+    "launches.restore",
+    "project.administer",
+    "specifications.delete",
+    "specifications.edit",
+    "testcases.delete",
+    "testcases.edit",
+    "testcases.purge",
+    "testcases.restore",
+    "testplans.delete",
+    "testplans.edit"
+   ],
+   "defaultMemberRoleId": null,
+   "defaultMemberRoleName": null,
+   "description": null,
+   "id": 2,
+   "ingestCaseCreationMode": "AUTO_CREATE",
+   "isPublic": false,
+   "key": "REPO",
+   "links": [],
+   "name": "My repo",
+   "stuckInProgressTimeoutHours": 1,
+   "testCaseOrgMode": "FOLDER",
+   "updatedAt": "2026-12-19T21:00:47.491785",
+   "workspaceId": "81291fac-fdc6-4d6b-942b-0269befbca30",
+   "workspaceName": "Local",
+   "workspaceSlug": "local"
+  }
+ ],
+ "method": "GET",
+ "path": "/api/projects",
+ "status": 200
+}

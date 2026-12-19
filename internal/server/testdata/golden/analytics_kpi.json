@@ -1,0 +1,15 @@
+{
+ "body": {
+  "automated": 3,
+  "automatedDelta": 3,
+  "members": 1,
+  "membersDelta": 1,
+  "passRate": 33,
+  "passRateDelta": 33.0,
+  "testCases": 3,
+  "testCasesDelta": 3
+ },
+ "method": "GET",
+ "path": "/api/projects/2/analytics/kpi?period=30d",
+ "status": 200
+}

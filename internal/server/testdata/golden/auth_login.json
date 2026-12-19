@@ -1,0 +1,23 @@
+{
+ "body": {
+  "accessToken": "<token>",
+  "step": "authenticated",
+  "user": {
+   "createdAt": "2026-12-19T21:00:09.492594",
+   "deleted": false,
+   "deletedAt": null,
+   "email": "trace-admin@example.test",
+   "enabled": true,
+   "fullName": "System Administrator",
+   "id": 1,
+   "locale": "en",
+   "role": "ADMIN",
+   "totpEnabled": false,
+   "updatedAt": "2026-12-19T21:00:34.605402",
+   "username": "admin"
+  }
+ },
+ "method": "POST",
+ "path": "/api/auth/login",
+ "status": 200
+}

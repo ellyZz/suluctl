@@ -1,0 +1,53 @@
+{
+ "body": {
+  "files": [
+   {
+    "error": null,
+    "fileName": "0248065b-d417-4ba9-8e2c-69580354f1fd-result.json",
+    "kind": "ALLURE_RESULT",
+    "status": "PARSED"
+   },
+   {
+    "error": null,
+    "fileName": "0257f740-a05b-41e9-90de-d82cbf9e2693-result.json",
+    "kind": "ALLURE_RESULT",
+    "status": "PARSED"
+   },
+   {
+    "error": null,
+    "fileName": "0461c3c2-ac37-4550-b7de-c38a95e09bfd-container.json",
+    "kind": "ALLURE_CONTAINER",
+    "status": "PARSED"
+   },
+   {
+    "error": null,
+    "fileName": "2f5c378f-41d5-446a-b388-bb543abe109e-attachment.txt",
+    "kind": "ALLURE_ATTACHMENT",
+    "status": "PARSED"
+   },
+   {
+    "error": null,
+    "fileName": "6092a8d3-a040-48f8-ac6e-1a154d1ed79f-attachment.md",
+    "kind": "ALLURE_ATTACHMENT",
+    "status": "PARSED"
+   },
+   {
+    "error": null,
+    "fileName": "73888883-e1b1-4fc9-9683-3e329593c28f-attachment.txt",
+    "kind": "ALLURE_ATTACHMENT",
+    "status": "PARSED"
+   },
+   {
+    "error": null,
+    "fileName": "c33c46ef-62de-452f-8ee1-22eab7563307-container.json",
+    "kind": "ALLURE_CONTAINER",
+    "status": "PARSED"
+   }
+  ],
+  "launchId": 8,
+  "launchUuid": "54cce89a-9f04-4ee1-88c2-c3c0cd9b0f7e"
+ },
+ "method": "POST",
+ "path": "/api/import/runs",
+ "status": 200
+}

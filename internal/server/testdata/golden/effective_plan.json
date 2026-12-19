@@ -1,0 +1,34 @@
+{
+ "body": {
+  "activePromo": null,
+  "features": {
+   "ADVANCED_ANALYTICS": true,
+   "AUDIT_LOG_UI": true,
+   "BULK_EXPORT_XLSX": true,
+   "GROUPS": true,
+   "JIRA_INTEGRATION": true,
+   "SAVE_AS_PLAN": true,
+   "SSO_LDAP": true,
+   "SSO_OIDC": true
+  },
+  "isReadOnly": false,
+  "periodEnd": "2027-01-01",
+  "planKey": "FREE",
+  "quotas": {
+   "API_TOKENS_PER_USER": 1,
+   "ATTACHMENTS_MB": 50,
+   "LOG_RETENTION_DAYS": 90,
+   "PROJECTS": 2,
+   "SAVED_FILTERS_PER_PROJECT": 1,
+   "SEATS": 2,
+   "VIEWER_MULTIPLIER": 0,
+   "WORKSPACES_OWNED": 1
+  },
+  "seatsLimit": 2,
+  "seatsUsed": 1,
+  "status": "ACTIVE"
+ },
+ "method": "GET",
+ "path": "/api/workspaces/81291fac-fdc6-4d6b-942b-0269befbca30/effective-plan",
+ "status": 200
+}

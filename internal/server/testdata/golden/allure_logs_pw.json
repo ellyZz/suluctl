@@ -1,0 +1,37 @@
+{
+ "body": [
+  {
+   "createdAt": "2026-12-19T21:46:26.057031",
+   "id": 4,
+   "launchId": 8,
+   "level": "INFO",
+   "message": "Asserting name == 'dragon' \u2014 this is a deliberate failure",
+   "source": "allure-log-attachment",
+   "testResultId": 200,
+   "timestamp": "2026-06-13T11:33:17.186"
+  },
+  {
+   "createdAt": "2026-12-19T21:46:26.057878",
+   "id": 5,
+   "launchId": 8,
+   "level": "INFO",
+   "message": "PUT /pet",
+   "source": "allure-log-attachment",
+   "testResultId": 200,
+   "timestamp": "2026-06-13T11:33:17.186"
+  },
+  {
+   "createdAt": "2026-12-19T21:46:26.058328",
+   "id": 6,
+   "launchId": 8,
+   "level": "INFO",
+   "message": "Response: status=200",
+   "source": "allure-log-attachment",
+   "testResultId": 200,
+   "timestamp": "2026-06-13T11:33:17.186"
+  }
+ ],
+ "method": "GET",
+ "path": "/api/test-results/200/logs?limit=100",
+ "status": 200
+}

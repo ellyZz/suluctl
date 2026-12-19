@@ -1,0 +1,29 @@
+{
+ "body": {
+  "automationStatus": "AUTOMATED",
+  "comments": null,
+  "createdAt": "2026-12-19T21:00:47.601782",
+  "createdById": null,
+  "createdByUsername": null,
+  "description": null,
+  "displayId": "REPO-1",
+  "expectedResult": null,
+  "expectedResultAttachments": [],
+  "id": 71,
+  "name": "logsIn",
+  "parameters": null,
+  "precondition": null,
+  "preconditionAttachments": [],
+  "priority": null,
+  "projectId": 2,
+  "scenarioSource": "AUTOMATION",
+  "status": "ACTIVE",
+  "steps": null,
+  "tags": [],
+  "testId": "com.example.AuthTest.logsIn",
+  "updatedAt": "2026-12-19T21:00:47.601784"
+ },
+ "method": "GET",
+ "path": "/api/test-cases/71",
+ "status": 200
+}

@@ -1,0 +1,12 @@
+{
+ "body": {
+  "created": 1,
+  "pruned": 0,
+  "removedLinks": 0,
+  "unchanged": 0,
+  "updated": 0
+ },
+ "method": "PUT",
+ "path": "/api/projects/2/specifications/sync",
+ "status": 200
+}

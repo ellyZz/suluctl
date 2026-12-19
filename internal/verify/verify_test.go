@@ -25,11 +25,30 @@ func TestParseSpecs(t *testing.T) {
 	write(t, root, "identity/user-auth/spec.md", "# x\n### Requirement: Login\n```\n### Requirement: In a code block\n```\n###  Requirement: not a heading\n### Requirement:  Password reset \n#### Scenario: s\n")
 	write(t, root, "tags/spec.md", "### Requirement: Create\n")
 	write(t, root, "tags/notes.md", "### Requirement: Ignored file\n")
+	// A symlinked spec.md is not a spec: it could point at any file on the machine.
+	secret := write(t, t.TempDir(), "id_rsa", "### Requirement: Leaked\n")
+	if err := os.MkdirAll(filepath.Join(root, "evil"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(secret, filepath.Join(root, "evil", "spec.md")); err != nil {
+		t.Skip("symlinks unavailable:", err)
+	}
 	got, err := ParseSpecs(root)
 	if err != nil {
 		t.Fatal(err)
 	}
 	want := []Spec{{ID: "identity/user-auth", Requirements: []string{"Login", "Password reset"}}, {ID: "tags", Requirements: []string{"Create"}}}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %+v", got)
+	}
+}
+
+func TestParseSpecBodiesAndScenarios(t *testing.T) {
+	got := ParseSpec("# tags\n\n## Requirements\n\n### Requirement: Create\nA tag SHALL have a name.\n\n#### Scenario: Valid\n- **WHEN** x\n- **THEN** y\n\n#### Scenario: Duplicate\n- **WHEN** z\n\n### Requirement: Delete\nGone.\n\n## Notes\nnot part of Delete\n")
+	want := []SpecRequirement{
+		{Name: "Create", Body: "A tag SHALL have a name.", Scenarios: []SpecScenario{{"Valid", "- **WHEN** x\n- **THEN** y"}, {"Duplicate", "- **WHEN** z"}}},
+		{Name: "Delete", Body: "Gone."},
+	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %+v", got)
 	}
@@ -79,10 +98,10 @@ func TestParseReports(t *testing.T) {
 		statuses[tc.Name] = tc.Status
 	}
 	want := map[string]string{
-		"com.x.AuthTest.logsIn": "passed", "com.x.AuthTest.rejects": "failed", "com.x.AuthTest.boom": "failed",
+		"com.x.AuthTest.logsIn": "passed", "com.x.AuthTest.rejects": "failed", "com.x.AuthTest.boom": "broken",
 		"tests.test_tags.test_create": "skipped",
 		"tests.test_tags#test_create": "passed", // the retry, not the first attempt
-		"tests/auth.spec.ts#b":        "failed",
+		"tests/auth.spec.ts#b":        "broken",
 	}
 	if !reflect.DeepEqual(statuses, want) {
 		t.Fatalf("got %v", statuses)

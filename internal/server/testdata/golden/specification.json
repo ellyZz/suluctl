@@ -1,0 +1,250 @@
+{
+ "body": {
+  "content": "# tags Specification\n\n## Purpose\n\nGives each project one shared list of tags for its test cases, launches and defects, so that the same label means the same thing everywhere.\n\n## Requirements\n\n### Requirement: Project registry\nEach project SHALL have its own registry of tags, each with a name and a color. Any user with access to the project can read it, sorted by name. Tags of different projects are independent.\n\n#### Scenario: Viewer\n- **WHEN** a Viewer lists the project's tags\n- **THEN** every tag that is not deleted is returned with its name and color\n\n#### Scenario: Same name in two projects\n- **WHEN** two projects each have a tag `smoke` and one of them is renamed\n- **THEN** the other does not change\n\n### Requirement: Creating a tag\nA user holding `project.administer` SHALL be able to add a tag with a name of at most 255 characters and a color. The name MUST NOT be blank.\n\n#### Scenario: Create\n- **WHEN** an Owner creates the tag `smoke` in green\n- **THEN** the tag can be attached to the project's cases, launches and defects\n\n#### Scenario: Member\n- **WHEN** a Member tries to add a tag to the registry\n- **THEN** the request is denied\n\n### Requirement: Tag names\nSpaces around a tag name SHALL be removed and repeated spaces inside it reduced to one. A name is unique within the project regardless of letter case.\n\n#### Scenario: Extra spaces\n- **WHEN** an Owner creates a tag named `  Smoke   test `\n- **THEN** it is stored as `Smoke test`\n\n#### Scenario: Other letter case\n- **WHEN** the project has the tag `Smoke` and an Owner creates `smoke`\n- **THEN** the request is refused as a conflict\n\n### Requirement: Tag colors\nA color SHALL be one of slate, gray, red, orange, amber, yellow, green, teal, cyan, blue, indigo, violet and pink.\n\n#### Scenario: Unknown color\n- **WHEN** an Owner submits a color outside this list\n- **THEN** the request is rejected\n\n### Requirement: Changing a tag\nA user holding `project.administer` SHALL be able to rename and recolor a tag. The change is visible at once on everything that has the tag.\n\n#### Scenario: Rename\n- **WHEN** an Owner renames `smoke` to `sanity`\n- **THEN** every case, launch and defect that had `smoke` shows `sanity`\n\n#### Scenario: Name taken\n- **WHEN** an Owner renames a tag to the name of another tag\n- **THEN** the request is refused as a conflict\n\n### Requirement: Deleting a tag\nDeleting a tag (`project.administer`) SHALL remove it from the registry and from the cases, launches and defects that have it. The items themselves are kept.\n\n#### Scenario: Tag in use\n- **WHEN** an Owner deletes a tag that is on ten cases\n- **THEN** the ten cases no longer show it and are otherwise unchanged\n\n### Requirement: Reusing a deleted name\nThe name of a deleted tag SHALL be free for a new tag, which starts without any items.\n\n#### Scenario: Create again\n- **WHEN** `smoke` is deleted and an Owner creates `smoke` again\n- **THEN** the new tag exists and no earlier item has it\n\n### Requirement: Usage counts\nAny user with access to the project SHALL be able to see for each tag how many cases, launches and defects have it, as one total.\n\n#### Scenario: Used in two places\n- **WHEN** a tag is on three cases and one launch\n- **THEN** its usage is four\n\n### Requirement: Only registered tags on cases and defects\nA test case or defect SHALL accept only tags that are in the registry of its project. A request with any other tag is rejected as a whole and names the unknown ones.\n\n#### Scenario: Tag of another project\n- **WHEN** a user attaches a tag of another project to a case\n- **THEN** the request is rejected and the case keeps its tags\n\n### Requirement: Registration by name\nWhen tags arrive as names, names that the registry does not have SHALL be registered with the color slate, and known names use the existing tag. This applies to tags of a new launch and to tags of a restored case version.\n\n#### Scenario: New name from a pipeline\n- **WHEN** a launch is created with the tags `Smoke` and `nightly` and the registry has only `smoke`\n- **THEN** the launch has the existing `smoke` and a new slate tag `nightly`\n\n#### Scenario: Two launches at once\n- **WHEN** two launches with the same new tag name are created at the same time\n- **THEN** one tag is registered and both launches have it\n",
+  "createdAt": "2026-12-19T21:00:47.817176",
+  "id": 1,
+  "lastSyncedAt": "2026-12-19T21:00:47.815499",
+  "origin": "SYNCED",
+  "path": "openspec/specs/tags/spec.md",
+  "projectId": 2,
+  "removedLinks": null,
+  "requirements": [
+   {
+    "body": "Each project SHALL have its own registry of tags, each with a name and a color. Any user with access to the project can read it, sorted by name. Tags of different projects are independent.",
+    "coverage": "UNCOVERED",
+    "id": 1,
+    "links": [],
+    "name": "Project registry",
+    "scenarios": [
+     {
+      "body": "- **WHEN** a Viewer lists the project's tags\n- **THEN** every tag that is not deleted is returned with its name and color",
+      "coverage": "UNCOVERED",
+      "id": 1,
+      "links": [],
+      "name": "Viewer",
+      "verification": "UNVERIFIED"
+     },
+     {
+      "body": "- **WHEN** two projects each have a tag `smoke` and one of them is renamed\n- **THEN** the other does not change",
+      "coverage": "UNCOVERED",
+      "id": 2,
+      "links": [],
+      "name": "Same name in two projects",
+      "verification": "UNVERIFIED"
+     }
+    ],
+    "verification": "UNVERIFIED"
+   },
+   {
+    "body": "A user holding `project.administer` SHALL be able to add a tag with a name of at most 255 characters and a color. The name MUST NOT be blank.",
+    "coverage": "UNCOVERED",
+    "id": 2,
+    "links": [],
+    "name": "Creating a tag",
+    "scenarios": [
+     {
+      "body": "- **WHEN** an Owner creates the tag `smoke` in green\n- **THEN** the tag can be attached to the project's cases, launches and defects",
+      "coverage": "UNCOVERED",
+      "id": 3,
+      "links": [],
+      "name": "Create",
+      "verification": "UNVERIFIED"
+     },
+     {
+      "body": "- **WHEN** a Member tries to add a tag to the registry\n- **THEN** the request is denied",
+      "coverage": "UNCOVERED",
+      "id": 4,
+      "links": [],
+      "name": "Member",
+      "verification": "UNVERIFIED"
+     }
+    ],
+    "verification": "UNVERIFIED"
+   },
+   {
+    "body": "Spaces around a tag name SHALL be removed and repeated spaces inside it reduced to one. A name is unique within the project regardless of letter case.",
+    "coverage": "UNCOVERED",
+    "id": 3,
+    "links": [],
+    "name": "Tag names",
+    "scenarios": [
+     {
+      "body": "- **WHEN** an Owner creates a tag named `  Smoke   test `\n- **THEN** it is stored as `Smoke test`",
+      "coverage": "UNCOVERED",
+      "id": 5,
+      "links": [],
+      "name": "Extra spaces",
+      "verification": "UNVERIFIED"
+     },
+     {
+      "body": "- **WHEN** the project has the tag `Smoke` and an Owner creates `smoke`\n- **THEN** the request is refused as a conflict",
+      "coverage": "UNCOVERED",
+      "id": 6,
+      "links": [],
+      "name": "Other letter case",
+      "verification": "UNVERIFIED"
+     }
+    ],
+    "verification": "UNVERIFIED"
+   },
+   {
+    "body": "A color SHALL be one of slate, gray, red, orange, amber, yellow, green, teal, cyan, blue, indigo, violet and pink.",
+    "coverage": "UNCOVERED",
+    "id": 4,
+    "links": [],
+    "name": "Tag colors",
+    "scenarios": [
+     {
+      "body": "- **WHEN** an Owner submits a color outside this list\n- **THEN** the request is rejected",
+      "coverage": "UNCOVERED",
+      "id": 7,
+      "links": [],
+      "name": "Unknown color",
+      "verification": "UNVERIFIED"
+     }
+    ],
+    "verification": "UNVERIFIED"
+   },
+   {
+    "body": "A user holding `project.administer` SHALL be able to rename and recolor a tag. The change is visible at once on everything that has the tag.",
+    "coverage": "UNCOVERED",
+    "id": 5,
+    "links": [],
+    "name": "Changing a tag",
+    "scenarios": [
+     {
+      "body": "- **WHEN** an Owner renames `smoke` to `sanity`\n- **THEN** every case, launch and defect that had `smoke` shows `sanity`",
+      "coverage": "UNCOVERED",
+      "id": 8,
+      "links": [],
+      "name": "Rename",
+      "verification": "UNVERIFIED"
+     },
+     {
+      "body": "- **WHEN** an Owner renames a tag to the name of another tag\n- **THEN** the request is refused as a conflict",
+      "coverage": "UNCOVERED",
+      "id": 9,
+      "links": [],
+      "name": "Name taken",
+      "verification": "UNVERIFIED"
+     }
+    ],
+    "verification": "UNVERIFIED"
+   },
+   {
+    "body": "Deleting a tag (`project.administer`) SHALL remove it from the registry and from the cases, launches and defects that have it. The items themselves are kept.",
+    "coverage": "UNCOVERED",
+    "id": 6,
+    "links": [],
+    "name": "Deleting a tag",
+    "scenarios": [
+     {
+      "body": "- **WHEN** an Owner deletes a tag that is on ten cases\n- **THEN** the ten cases no longer show it and are otherwise unchanged",
+      "coverage": "UNCOVERED",
+      "id": 10,
+      "links": [],
+      "name": "Tag in use",
+      "verification": "UNVERIFIED"
+     }
+    ],
+    "verification": "UNVERIFIED"
+   },
+   {
+    "body": "The name of a deleted tag SHALL be free for a new tag, which starts without any items.",
+    "coverage": "UNCOVERED",
+    "id": 7,
+    "links": [],
+    "name": "Reusing a deleted name",
+    "scenarios": [
+     {
+      "body": "- **WHEN** `smoke` is deleted and an Owner creates `smoke` again\n- **THEN** the new tag exists and no earlier item has it",
+      "coverage": "UNCOVERED",
+      "id": 11,
+      "links": [],
+      "name": "Create again",
+      "verification": "UNVERIFIED"
+     }
+    ],
+    "verification": "UNVERIFIED"
+   },
+   {
+    "body": "Any user with access to the project SHALL be able to see for each tag how many cases, launches and defects have it, as one total.",
+    "coverage": "UNCOVERED",
+    "id": 8,
+    "links": [],
+    "name": "Usage counts",
+    "scenarios": [
+     {
+      "body": "- **WHEN** a tag is on three cases and one launch\n- **THEN** its usage is four",
+      "coverage": "UNCOVERED",
+      "id": 12,
+      "links": [],
+      "name": "Used in two places",
+      "verification": "UNVERIFIED"
+     }
+    ],
+    "verification": "UNVERIFIED"
+   },
+   {
+    "body": "A test case or defect SHALL accept only tags that are in the registry of its project. A request with any other tag is rejected as a whole and names the unknown ones.",
+    "coverage": "UNCOVERED",
+    "id": 9,
+    "links": [],
+    "name": "Only registered tags on cases and defects",
+    "scenarios": [
+     {
+      "body": "- **WHEN** a user attaches a tag of another project to a case\n- **THEN** the request is rejected and the case keeps its tags",
+      "coverage": "UNCOVERED",
+      "id": 13,
+      "links": [],
+      "name": "Tag of another project",
+      "verification": "UNVERIFIED"
+     }
+    ],
+    "verification": "UNVERIFIED"
+   },
+   {
+    "body": "When tags arrive as names, names that the registry does not have SHALL be registered with the color slate, and known names use the existing tag. This applies to tags of a new launch and to tags of a restored case version.",
+    "coverage": "UNCOVERED",
+    "id": 10,
+    "links": [],
+    "name": "Registration by name",
+    "scenarios": [
+     {
+      "body": "- **WHEN** a launch is created with the tags `Smoke` and `nightly` and the registry has only `smoke`\n- **THEN** the launch has the existing `smoke` and a new slate tag `nightly`",
+      "coverage": "UNCOVERED",
+      "id": 14,
+      "links": [],
+      "name": "New name from a pipeline",
+      "verification": "UNVERIFIED"
+     },
+     {
+      "body": "- **WHEN** two launches with the same new tag name are created at the same time\n- **THEN** one tag is registered and both launches have it",
+      "coverage": "UNCOVERED",
+      "id": 15,
+      "links": [],
+      "name": "Two launches at once",
+      "verification": "UNVERIFIED"
+     }
+    ],
+    "verification": "UNVERIFIED"
+   }
+  ],
+  "sourceRevision": "golden",
+  "summary": {
+   "covered": 0,
+   "failing": 0,
+   "needsReview": 0,
+   "partial": 0,
+   "passing": 0,
+   "requirements": 10,
+   "uncovered": 10,
+   "unverified": 10
+  },
+  "title": "tags",
+  "updatedAt": "2026-12-19T21:00:47.817178"
+ },
+ "method": "GET",
+ "path": "/api/specifications/1",
+ "status": 200
+}
