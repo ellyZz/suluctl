@@ -34,16 +34,6 @@ const (
 	timeLayout = "2006-01-02T15:04:05.000000"
 )
 
-// One user may do everything: the full permission catalog of the real server.
-var allPermissions = []string{
-	"checklists.delete", "checklists.edit", "checklists.purge", "checklists.restore",
-	"defects.close", "defects.delete", "defects.edit",
-	"launches.close", "launches.delete", "launches.edit", "launches.purge", "launches.restore",
-	"project.administer", "specifications.delete", "specifications.edit",
-	"testcases.delete", "testcases.edit", "testcases.purge", "testcases.restore",
-	"testplans.delete", "testplans.edit",
-}
-
 type obj = map[string]any
 
 // Where unexpected errors are written; the response never carries them.
@@ -198,6 +188,11 @@ func spa(web fs.FS) http.Handler {
 		if info, err := fs.Stat(web, name); name != "" && (err != nil || info.IsDir()) {
 			r = r.Clone(r.Context())
 			r.URL.Path = "/"
+		}
+		// The page names its scripts by content hash; a browser that keeps an old
+		// page after an upgrade keeps running the old interface. Always revalidate it.
+		if r.URL.Path == "/" || strings.HasSuffix(r.URL.Path, ".html") {
+			w.Header().Set("Cache-Control", "no-cache")
 		}
 		files.ServeHTTP(w, r)
 	})

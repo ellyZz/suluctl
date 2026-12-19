@@ -215,5 +215,9 @@ func TestServesTheWebInterface(t *testing.T) {
 		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), want) {
 			t.Errorf("GET %s: %d %q", target, rec.Code, rec.Body)
 		}
+		// After an upgrade the browser must fetch the page again, or it keeps the old interface.
+		if isPage := want == "<html>app</html>"; (rec.Header().Get("Cache-Control") == "no-cache") != isPage {
+			t.Errorf("GET %s: Cache-Control %q", target, rec.Header().Get("Cache-Control"))
+		}
 	}
 }

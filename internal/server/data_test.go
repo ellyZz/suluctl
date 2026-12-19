@@ -131,8 +131,8 @@ func TestCreateProject(t *testing.T) {
 	if code != g.Status || len(sameShape("body", g.Body, got)) > 0 {
 		t.Fatalf("%d %v %v", code, got, sameShape("body", g.Body, got))
 	}
-	if field(got, "key") != "REPO" || len(field(got, "currentUserPermissions").([]any)) != 21 {
-		t.Errorf("key or permissions: %v", got)
+	if field(got, "key") != "REPO" || len(field(got, "currentUserPermissions").([]any)) != 0 || field(got, "currentUserCanEdit") != false {
+		t.Errorf("key, or permissions for actions the Local edition cannot perform: %v", got)
 	}
 	if code, got := call(t, h, "POST", "/api/projects", `{"name":"x"}`); code != http.StatusBadRequest || field(got, "errors", 0, "field") != "key" {
 		t.Errorf("a missing key must be a validation error like the real server's: %d %v", code, got)

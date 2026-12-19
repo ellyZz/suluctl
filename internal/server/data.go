@@ -46,7 +46,10 @@ func (d data) projectJSON(id int64, name, key string, description sql.Null[strin
 		"isPublic": false, "links": []any{}, "testCaseOrgMode": "FOLDER", "ingestCaseCreationMode": "AUTO_CREATE",
 		"autoCloseFinishedAfterHours": nil, "stuckInProgressTimeoutHours": nil,
 		"defaultMemberRoleId": nil, "defaultMemberRoleName": nil,
-		"currentUserCanEdit": true, "currentUserIsAdmin": true, "currentUserPermissions": allPermissions}
+		// Permissions drive which buttons the interface shows. The Local edition
+		// changes nothing through the interface yet — data arrives from the
+		// repository — so it grants none, and no dead button is offered.
+		"currentUserCanEdit": false, "currentUserIsAdmin": false, "currentUserPermissions": []string{}}
 }
 
 func (d data) listProjects(w http.ResponseWriter, r *http.Request) {
