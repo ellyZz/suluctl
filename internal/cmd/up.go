@@ -32,7 +32,11 @@ func Up(args []string, out, errW io.Writer) int {
 	fl.IntVar(&port, "port", 8484, "port to listen on")
 	fl.StringVar(&host, "host", "127.0.0.1", "address to listen on; anything but the default exposes the instance to the network")
 	fl.StringVar(&dataDir, "data", filepath.Join(home, ".sulu"), "data directory")
-	fl.StringVar(&frontend, "frontend", "", "directory of a built Sulu web interface (default: the one built into this binary)")
+	frontendHelp := "directory of a built Sulu web interface (default: the one built into this binary)"
+	if !server.HasFrontend {
+		frontendHelp = "directory of a built Sulu web interface (this binary carries none)"
+	}
+	fl.StringVar(&frontend, "frontend", "", frontendHelp)
 	fl.BoolVar(&newLink, "new-link", false, "issue a new sign-in link; the previous one stops working")
 	if err := fl.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {

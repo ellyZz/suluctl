@@ -1,3 +1,5 @@
 /suluctl
 /dist/
 *.test
+# A build of the Sulu frontend, copied in for a release build; it is not this repository's to publish.
+/internal/server/webdist/

@@ -6,7 +6,6 @@ package server
 import (
 	"crypto/subtle"
 	"database/sql"
-	"embed"
 	"encoding/json"
 	"io"
 	"io/fs"
@@ -17,15 +16,6 @@ import (
 	"strings"
 	"time"
 )
-
-//go:embed all:web
-var embedded embed.FS
-
-// Embedded is the web interface built into the binary.
-func Embedded() fs.FS {
-	sub, _ := fs.Sub(embedded, "web")
-	return sub
-}
 
 const (
 	refreshCookie = "sulu_refresh"

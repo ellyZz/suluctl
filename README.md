@@ -242,8 +242,19 @@ Runs Sulu for one user, in one process, with its data in one SQLite file. No
 account, no license key, and nothing is sent anywhere.
 
 ```bash
-suluctl up --frontend <dir of a built Sulu web interface>
+suluctl up
 ```
+
+A binary built from this repository alone carries no web interface — the Sulu
+frontend lives elsewhere and has its own license — so pass one with
+`--frontend <dir of a built Sulu frontend>`, or build a binary that has it inside:
+
+```bash
+scripts/build-with-frontend.sh <dir of a built Sulu frontend> ./suluctl
+```
+
+The script copies the build to `internal/server/webdist` (git-ignored, never
+committed) and compiles with the `frontend` build tag.
 
 It prints a sign-in link; open it once and the browser stays signed in. The
 server listens on `127.0.0.1` only.
@@ -252,7 +263,7 @@ server listens on `127.0.0.1` only.
 |---|---|---|
 | `--port` | `8484` | |
 | `--data` | `~/.sulu` | the database (`sulu.db`) and the access token (`token`, owner-only) |
-| `--frontend` | built in | this build carries only a placeholder page, so pass a built interface |
+| `--frontend` | built in | a built interface to serve instead of the one inside the binary |
 | `--new-link` | | issue a new sign-in link; the previous one stops working |
 | `--host` | `127.0.0.1` | anything else exposes the instance to the network |
 
