@@ -42,56 +42,14 @@ func Verify(args []string, out, errW io.Writer) int {
 		}
 		return 2
 	}
-	if specsDir == "" {
-		specsDir = filepath.Join(dir, "openspec", "specs")
+	repo, code := gather(dir, specsDir, results, errW)
+	if code != 0 {
+		return code
 	}
-
-	var specs []verify.Spec
-	if _, err := os.Stat(specsDir); err == nil {
-		if specs, err = verify.ParseSpecs(specsDir); err != nil {
-			fmt.Fprintln(errW, err)
-			return 2
-		}
-	}
-
-	explicit := len(results) > 0
-	if !explicit {
-		for _, rel := range defaultResults {
-			results = append(results, filepath.Join(dir, rel))
-		}
-	}
-	var files, used []string
-	for _, r := range results {
-		found, err := scan.Collect(r)
-		if err != nil {
-			if explicit {
-				fmt.Fprintln(errW, err)
-				return 2
-			}
-			continue // a default location that does not exist here
-		}
-		used = append(used, r)
-		files = append(files, paths(found)...)
-	}
-	if len(specs) == 0 && len(files) == 0 {
-		fmt.Fprintf(errW, "nothing to verify: no specs in %s and no test reports in %s\n", specsDir, strings.Join(results, ", "))
-		return 2
-	}
-
-	tests, err := verify.ParseReports(files)
-	if err != nil {
-		fmt.Fprintln(errW, err)
-		return 2
-	}
-	markers, err := verify.ScanMarkers(dir)
-	if err != nil {
-		fmt.Fprintln(errW, err)
-		return 2
-	}
-	res := verify.Compute(specs, markers, tests)
+	res := verify.Compute(repo.specs, repo.markers, repo.tests)
 
 	// Diagnostics go to stderr so --json leaves stdout a single document.
-	fmt.Fprintf(errW, "specs: %s (%d found)\nreports: %s\n", specsDir, len(specs), orNone(used))
+	repo.describe(errW)
 	if asJSON {
 		enc := json.NewEncoder(out)
 		enc.SetIndent("", "  ")
@@ -106,6 +64,66 @@ func Verify(args []string, out, errW io.Writer) int {
 		return 1
 	}
 	return 0
+}
+
+// repository is what verify and sync read from a working tree.
+type repository struct {
+	dir, specsDir string
+	specs         []verify.Spec
+	files         []scan.FileState // report files
+	used          []string         // report locations that existed
+	tests         []verify.Test
+	markers       []verify.Marker
+}
+
+func (r repository) describe(w io.Writer) {
+	fmt.Fprintf(w, "specs: %s (%d found)\nreports: %s\n", r.specsDir, len(r.specs), orNone(r.used))
+}
+
+// gather reads specs, reports and markers. A non-zero code is an exit code:
+// the problem has already been printed.
+func gather(dir, specsDir string, results stringList, errW io.Writer) (repository, int) {
+	repo := repository{dir: dir, specsDir: specsDir}
+	if repo.specsDir == "" {
+		repo.specsDir = filepath.Join(dir, "openspec", "specs")
+	}
+	if _, err := os.Stat(repo.specsDir); err == nil {
+		if repo.specs, err = verify.ParseSpecs(repo.specsDir); err != nil {
+			fmt.Fprintln(errW, err)
+			return repo, 2
+		}
+	}
+	explicit := len(results) > 0
+	if !explicit {
+		for _, rel := range defaultResults {
+			results = append(results, filepath.Join(dir, rel))
+		}
+	}
+	for _, r := range results {
+		found, err := scan.Collect(r)
+		if err != nil {
+			if explicit {
+				fmt.Fprintln(errW, err)
+				return repo, 2
+			}
+			continue // a default location that does not exist here
+		}
+		repo.used = append(repo.used, r)
+		repo.files = append(repo.files, found...)
+	}
+	if len(repo.specs) == 0 && len(repo.files) == 0 {
+		fmt.Fprintf(errW, "nothing to verify: no specs in %s and no test reports in %s\n", repo.specsDir, strings.Join(results, ", "))
+		return repo, 2
+	}
+	var err error
+	if repo.tests, err = verify.ParseReports(paths(repo.files)); err == nil {
+		repo.markers, err = verify.ScanMarkers(dir)
+	}
+	if err != nil {
+		fmt.Fprintln(errW, err)
+		return repo, 2
+	}
+	return repo, 0
 }
 
 func orNone(s []string) string {

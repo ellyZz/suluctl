@@ -236,6 +236,58 @@ shows in that result's Logs panel in Sulu.
 > finishes, so anything logged on the same thread *between* tests (e.g. a class-level
 > `@AfterAll`/`@AfterClass`) lands at the head of the next test's log.
 
+### `suluctl up` — Sulu on your machine
+
+Runs Sulu for one user, in one process, with its data in one SQLite file. No
+account, no license key, and nothing is sent anywhere.
+
+```bash
+suluctl up --frontend <dir of a built Sulu web interface>
+```
+
+It prints a sign-in link; open it once and the browser stays signed in. The
+server listens on `127.0.0.1` only.
+
+| Flag | Default | |
+|---|---|---|
+| `--port` | `8484` | |
+| `--data` | `~/.sulu` | the database (`sulu.db`) and the access token (`token`, owner-only) |
+| `--frontend` | built in | this build carries only a placeholder page, so pass a built interface |
+| `--new-link` | | issue a new sign-in link; the previous one stops working |
+| `--host` | `127.0.0.1` | anything else exposes the instance to the network |
+
+Back up by copying the data directory while the server is stopped; remove
+everything by deleting it. What the Local edition serves today: projects, report
+import, launches and results, test cases, the dashboard, specifications with
+their links, and the project overview. It has no users, roles, billing or
+integrations, and no realtime channel.
+
+### `suluctl sync` — send the repository, read the verdict
+
+One command for a repository: uploads the test reports as a launch, mirrors the
+spec documents, sends the links its `@spec` markers establish, then prints which
+specs and requirements the instance now considers verified.
+
+```bash
+suluctl up            # once, in another terminal
+suluctl sync          # in the repository
+suluctl sync --gate   # for CI: exit 1 on a failing requirement or a wrong marker
+```
+
+With no configuration it talks to the local instance and uses the project named
+after the repository directory, creating it on the first run. `--url`,
+`--token` and `--project` (or `SULU_URL`, `SULU_TOKEN`, `SULU_PROJECT_ID`)
+point it elsewhere. Reports and specs are found exactly as by `verify`, and
+`--results`, `--specs`, `--json`, `--gate` and `--strict` mean the same.
+
+Exit codes: `0` synced, `1` a gate failed or the instance rejected a request,
+`2` bad usage or nothing to sync, `3` the instance is unreachable or refuses
+the credential.
+
+`sync` and `verify` apply one rule and print the same summary; `verify` needs
+no instance, `sync` leaves the history and the pages behind. At most 100 spec
+documents are sent per sync.
+
 ### `suluctl verify`
 
 Answers one question from the repository alone, with no Sulu instance and no

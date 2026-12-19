@@ -147,12 +147,22 @@ func checkStatus(resp *http.Response) error {
 }
 
 func (c *Client) postJSON(path string, payload, out any) error {
-	return c.withRetry("POST "+path, func() error {
-		body, err := json.Marshal(payload)
-		if err != nil {
-			return err
+	return c.Call(http.MethodPost, path, payload, out)
+}
+
+// Call sends a JSON request (payload may be nil) and decodes the response
+// into out (may be nil), retrying like every other call.
+func (c *Client) Call(method, path string, payload, out any) error {
+	return c.withRetry(method+" "+path, func() error {
+		var body io.Reader
+		if payload != nil {
+			raw, err := json.Marshal(payload)
+			if err != nil {
+				return err
+			}
+			body = bytes.NewReader(raw)
 		}
-		req, err := c.newRequest(http.MethodPost, path, bytes.NewReader(body))
+		req, err := c.newRequest(method, path, body)
 		if err != nil {
 			return err
 		}

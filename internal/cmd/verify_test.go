@@ -24,6 +24,17 @@ func verifyRepo(t *testing.T, files map[string]string) string {
 	return root
 }
 
+func verifyRepoWrite(t *testing.T, root, rel, content string) {
+	t.Helper()
+	p := filepath.Join(root, rel)
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
 const (
 	authSpec  = "### Requirement: Login\n### Requirement: Password reset\n"
 	authTest  = "// @spec user-auth#Login\nclass AuthTest {}\n"
