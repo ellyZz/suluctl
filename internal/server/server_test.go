@@ -26,7 +26,7 @@ func newServer(t *testing.T) http.Handler {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { db.Close() })
-	return New(testToken, testWeb, db)
+	return New(testToken, testWeb, db, t.TempDir())
 }
 
 type golden struct {

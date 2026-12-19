@@ -25,7 +25,7 @@ func localInstance(t *testing.T) *httptest.Server {
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv := httptest.NewServer(server.New(syncToken, fstest.MapFS{"index.html": {Data: []byte("x")}}, db))
+	srv := httptest.NewServer(server.New(syncToken, fstest.MapFS{"index.html": {Data: []byte("x")}}, db, t.TempDir()))
 	t.Cleanup(func() { srv.Close(); db.Close() })
 	return srv
 }

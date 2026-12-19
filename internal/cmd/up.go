@@ -67,7 +67,7 @@ func Up(args []string, out, errW io.Writer) int {
 		return 1
 	}
 	fmt.Fprintf(out, "Sulu is running. Open this link to sign in:\n\n  http://%s/signin?token=%s\n\nData: %s\nPress Ctrl-C to stop.\n", addr, token, dataDir)
-	if err := http.Serve(ln, server.New(token, web, db)); err != nil {
+	if err := http.Serve(ln, server.New(token, web, db, filepath.Join(dataDir, "attachments"))); err != nil {
 		fmt.Fprintln(errW, err)
 		return 1
 	}

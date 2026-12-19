@@ -1,0 +1,2 @@
+12:49:13.745 INFO  p.StoreInventoryDeepTests - GET /store/inventory
+12:49:14.963 INFO  p.StoreInventoryDeepTests - Response: status=200

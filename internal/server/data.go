@@ -1,6 +1,7 @@
 package server
 
 import (
+	"cmp"
 	"crypto/rand"
 	"database/sql"
 	"encoding/json"
@@ -9,6 +10,7 @@ import (
 	"io"
 	"math"
 	"net/http"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -16,7 +18,10 @@ import (
 	"github.com/ellyZz/suluctl/internal/verify"
 )
 
-type data struct{ db *sql.DB }
+type data struct {
+	db    *sql.DB
+	files string // directory for uploaded attachment files
+}
 
 func now() string { return time.Now().Format(timeLayout) }
 
@@ -189,14 +194,20 @@ func (d data) createLaunch(projectID int64, uuid, name, environment string) (id 
 
 var errOtherProject = errors.New("launch belongs to another project")
 
-// storeFile parses one uploaded file and records its results. A test with no
-// case yet gets one; a later attempt of the same test in this launch replaces
-// the earlier one.
+// storeFile parses one uploaded file and records what it holds: test results
+// with their steps, fixtures from a container, or an attachment's bytes. A test
+// with no case yet gets one; a later attempt of the same test in this launch
+// replaces the earlier one together with its steps.
 func (d data) storeFile(launchID int64, fileName string, content []byte) (obj, error) {
 	kind, tests := verify.ParseFile(fileName, content)
 	status := "PARSED"
-	if kind == "" {
+	switch kind {
+	case "":
 		kind, status = "UNKNOWN", "IGNORED"
+	case "ALLURE_ATTACHMENT":
+		if err := d.saveAttachmentFile(launchID, fileName, content); err != nil {
+			return nil, err
+		}
 	}
 	tx, err := d.db.Begin()
 	if err != nil {
@@ -208,19 +219,15 @@ func (d data) storeFile(launchID int64, fileName string, content []byte) (obj, e
 		return nil, err
 	}
 	ts := now()
-	for _, t := range tests {
-		if _, err := tx.Exec(`INSERT INTO test_cases (project_id, number, test_id, name, created_at)
-			SELECT ?, COALESCE(MAX(number), 0) + 1, ?, ?, ? FROM test_cases WHERE project_id = ?
-			ON CONFLICT (project_id, test_id) DO NOTHING`, projectID, t.ID, t.Short, ts, projectID); err != nil {
-			return nil, err
+	if kind == "ALLURE_CONTAINER" {
+		if c, ok := verify.ParseContainer(content); ok {
+			if err := storeContainer(tx, launchID, c, ts); err != nil {
+				return nil, err
+			}
 		}
-		if _, err := tx.Exec(`INSERT INTO test_results (launch_id, test_case_id, history_id, status, duration_ms, error_message, stack_trace, stop, created_at)
-			SELECT ?, id, ?, ?, ?, NULLIF(?, ''), NULLIF(?, ''), ?, ? FROM test_cases WHERE project_id = ? AND test_id = ?
-			ON CONFLICT (launch_id, history_id) DO UPDATE SET
-				status = excluded.status, duration_ms = excluded.duration_ms, error_message = excluded.error_message,
-				stack_trace = excluded.stack_trace, stop = excluded.stop
-			WHERE excluded.stop >= test_results.stop`,
-			launchID, t.HistoryID, strings.ToUpper(t.Status), t.DurationMs, t.Message, t.Trace, t.Stop, ts, projectID, t.ID); err != nil {
+	}
+	for _, t := range tests {
+		if err := storeTest(tx, launchID, projectID, t, ts); err != nil {
 			return nil, err
 		}
 	}
@@ -228,6 +235,137 @@ func (d data) storeFile(launchID int64, fileName string, content []byte) (obj, e
 		return nil, err
 	}
 	return obj{"fileName": fileName, "kind": kind, "status": status, "error": nil}, tx.Commit()
+}
+
+func msOrNull(ms int64) any {
+	if ms <= 0 {
+		return nil
+	}
+	return ms
+}
+
+func storeTest(tx *sql.Tx, launchID, projectID int64, t verify.Test, ts string) error {
+	if _, err := tx.Exec(`INSERT INTO test_cases (project_id, number, test_id, name, created_at)
+		SELECT ?, COALESCE(MAX(number), 0) + 1, ?, ?, ? FROM test_cases WHERE project_id = ?
+		ON CONFLICT (project_id, test_id) DO NOTHING`, projectID, t.ID, t.Short, ts, projectID); err != nil {
+		return err
+	}
+	var caseID int64
+	if err := tx.QueryRow(`SELECT id FROM test_cases WHERE project_id = ? AND test_id = ?`, projectID, t.ID).Scan(&caseID); err != nil {
+		return err
+	}
+	var id, earlier int64
+	switch err := tx.QueryRow(`SELECT id, stop_ms FROM test_results WHERE launch_id = ? AND history_id = ?`, launchID, t.HistoryID).Scan(&id, &earlier); {
+	case err == nil:
+		if t.Stop < earlier {
+			return nil // an older attempt arriving late
+		}
+		if _, err := tx.Exec(`UPDATE test_results SET test_case_id = ?, name = ?, uuid = ?, status = ?, duration_ms = ?,
+			start_ms = ?, stop_ms = ?, error_message = NULLIF(?, ''), stack_trace = NULLIF(?, '') WHERE id = ?`,
+			caseID, t.Short, t.UUID, strings.ToUpper(t.Status), t.DurationMs, msOrNull(t.Start), t.Stop, t.Message, t.Trace, id); err != nil {
+			return err
+		}
+		// The earlier attempt's steps and attachments go with it.
+		if _, err := tx.Exec(`DELETE FROM test_results WHERE root_id = ?`, id); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(`DELETE FROM attachments WHERE item_id = ?`, id); err != nil {
+			return err
+		}
+	case errors.Is(err, sql.ErrNoRows):
+		res, err := tx.Exec(`INSERT INTO test_results (launch_id, test_case_id, name, uuid, history_id, status, duration_ms, start_ms, stop_ms, error_message, stack_trace, created_at)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULLIF(?, ''), NULLIF(?, ''), ?)`,
+			launchID, caseID, t.Short, t.UUID, t.HistoryID, strings.ToUpper(t.Status), t.DurationMs, msOrNull(t.Start), t.Stop, t.Message, t.Trace, ts)
+		if err != nil {
+			return err
+		}
+		id, _ = res.LastInsertId()
+	default:
+		return err
+	}
+	if err := storeAttachments(tx, launchID, id, t.Attachments, ts); err != nil {
+		return err
+	}
+	return storeSteps(tx, launchID, id, id, t.Steps, ts)
+}
+
+// storeSteps writes steps under parent; root is the test or fixture they all belong to.
+func storeSteps(tx *sql.Tx, launchID, root, parent int64, steps []verify.Step, ts string) error {
+	for _, s := range steps {
+		id, err := insertItem(tx, launchID, "STEP", parent, root, "", s, ts)
+		if err != nil {
+			return err
+		}
+		if err := storeAttachments(tx, launchID, id, s.Attachments, ts); err != nil {
+			return err
+		}
+		if err := storeSteps(tx, launchID, root, id, s.Steps, ts); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func insertItem(tx *sql.Tx, launchID int64, itemType string, parent, root int64, uuid string, s verify.Step, ts string) (int64, error) {
+	var duration any
+	if s.Start > 0 && s.Stop >= s.Start {
+		duration = s.Stop - s.Start
+	}
+	res, err := tx.Exec(`INSERT INTO test_results (launch_id, item_type, parent_id, root_id, name, uuid, status, duration_ms, start_ms, stop_ms, error_message, stack_trace, created_at)
+		VALUES (?, ?, NULLIF(?, 0), NULLIF(?, 0), ?, NULLIF(?, ''), ?, ?, ?, ?, NULLIF(?, ''), NULLIF(?, ''), ?)`,
+		launchID, itemType, parent, root, cmp.Or(s.Name, strings.ToLower(itemType)), uuid, strings.ToUpper(s.Status), duration,
+		msOrNull(s.Start), max(s.Stop, 0), s.Message, s.Trace, ts)
+	if err != nil {
+		return 0, err
+	}
+	return res.LastInsertId()
+}
+
+func storeAttachments(tx *sql.Tx, launchID, item int64, atts []verify.Attachment, ts string) error {
+	for _, a := range atts {
+		if a.Source == "" {
+			continue
+		}
+		if _, err := tx.Exec(`INSERT INTO attachments (launch_id, item_id, name, source, file_type, is_log, created_at)
+			VALUES (?, ?, ?, ?, NULLIF(?, ''), ?, ?)`,
+			launchID, item, a.Name, filepath.Base(a.Source), a.Type, isLogAttachment(a.Type, a.Name), ts); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// storeContainer records the fixtures that ran around a group of tests. A
+// container uploaded again replaces its earlier fixtures.
+func storeContainer(tx *sql.Tx, launchID int64, c verify.Container, ts string) error {
+	if c.UUID != "" {
+		if _, err := tx.Exec(`DELETE FROM test_results WHERE launch_id = ? AND item_type IN ('BEFORE_CLASS', 'AFTER_CLASS') AND uuid = ?`, launchID, c.UUID); err != nil {
+			return err
+		}
+	}
+	for _, group := range []struct {
+		itemType string
+		fixtures []verify.Step
+	}{{"BEFORE_CLASS", c.Befores}, {"AFTER_CLASS", c.Afters}} {
+		for _, f := range group.fixtures {
+			id, err := insertItem(tx, launchID, group.itemType, 0, 0, c.UUID, f, ts)
+			if err != nil {
+				return err
+			}
+			if err := storeAttachments(tx, launchID, id, f.Attachments, ts); err != nil {
+				return err
+			}
+			if err := storeSteps(tx, launchID, id, id, f.Steps, ts); err != nil {
+				return err
+			}
+			for _, child := range c.Children {
+				if _, err := tx.Exec(`INSERT INTO fixture_children (fixture_id, child_uuid) VALUES (?, ?)`, id, child); err != nil {
+					return err
+				}
+			}
+		}
+	}
+	return nil
 }
 
 func (d data) storeUploads(r *http.Request, launchID int64) ([]obj, error) {
@@ -380,7 +518,8 @@ const launchSelect = `SELECT l.id, l.number, l.project_id, p.name, l.uuid, l.nam
 	COUNT(r.id),
 	COALESCE(SUM(r.status = 'PASSED'), 0), COALESCE(SUM(r.status = 'FAILED'), 0), COALESCE(SUM(r.status = 'BROKEN'), 0),
 	COALESCE(SUM(r.status = 'SKIPPED'), 0), COALESCE(SUM(r.status = 'UNKNOWN'), 0)
-	FROM launches l JOIN projects p ON p.id = l.project_id LEFT JOIN test_results r ON r.launch_id = l.id `
+	FROM launches l JOIN projects p ON p.id = l.project_id
+	LEFT JOIN test_results r ON r.launch_id = l.id AND r.item_type = 'TEST' `
 
 type scanner interface{ Scan(...any) error }
 
@@ -477,14 +616,13 @@ type result struct {
 	id, launchID, caseID, number int64
 	key, testID, name, status    string
 	duration                     sql.Null[int64]
-	message, trace               sql.Null[string]
-	created                      string
 }
 
+// launchResults lists the launch's tests, without their steps and fixtures.
 func (d data) launchResults(launchID int64) ([]result, error) {
-	rows, err := d.db.Query(`SELECT r.id, r.launch_id, c.id, c.number, p.key, c.test_id, c.name, r.status, r.duration_ms, r.error_message, r.stack_trace, r.created_at
+	rows, err := d.db.Query(`SELECT r.id, r.launch_id, c.id, c.number, p.key, c.test_id, COALESCE(r.name, c.name), r.status, r.duration_ms
 		FROM test_results r JOIN test_cases c ON c.id = r.test_case_id JOIN projects p ON p.id = c.project_id
-		WHERE r.launch_id = ? ORDER BY r.id`, launchID)
+		WHERE r.launch_id = ? AND r.item_type = 'TEST' ORDER BY r.id`, launchID)
 	if err != nil {
 		return nil, err
 	}
@@ -492,31 +630,12 @@ func (d data) launchResults(launchID int64) ([]result, error) {
 	var out []result
 	for rows.Next() {
 		var x result
-		if err := rows.Scan(&x.id, &x.launchID, &x.caseID, &x.number, &x.key, &x.testID, &x.name, &x.status, &x.duration, &x.message, &x.trace, &x.created); err != nil {
+		if err := rows.Scan(&x.id, &x.launchID, &x.caseID, &x.number, &x.key, &x.testID, &x.name, &x.status, &x.duration); err != nil {
 			return nil, err
 		}
 		out = append(out, x)
 	}
 	return out, rows.Err()
-}
-
-func (d data) launchItems(w http.ResponseWriter, r *http.Request) {
-	results, err := d.launchResults(pathID(r))
-	if err != nil {
-		serverError(w, r, err)
-		return
-	}
-	out := []obj{}
-	for _, x := range results {
-		out = append(out, obj{"id": x.id, "launchId": x.launchID, "itemType": "TEST", "testCaseId": x.caseID,
-			"testCaseAutomationStatus": "AUTOMATED", "testCaseVersionId": nil, "testCaseVersionNumber": nil,
-			"testId": x.testID, "testName": x.name, "status": x.status, "durationMs": nullable(x.duration),
-			"errorMessage": nullable(x.message), "stackTrace": nullable(x.trace), "flaky": false, "hasStats": true,
-			"createdAt": x.created, "updatedAt": x.created, "startTime": nil, "endTime": nil,
-			"assigneeUserId": nil, "assigneeUsername": nil, "clientUuid": nil, "parameters": nil,
-			"parentItemId": nil, "retryCount": nil, "tags": nil})
-	}
-	writeJSON(w, http.StatusOK, out)
 }
 
 // launchTree is flat: the Local edition has no folders yet.
@@ -545,7 +664,7 @@ func (d data) resultHistory(w http.ResponseWriter, r *http.Request) {
 	}
 	rows, err := d.db.Query(`SELECT r.id, l.id, l.number, l.name, r.status, r.duration_ms
 		FROM test_results r JOIN launches l ON l.id = r.launch_id
-		WHERE r.test_case_id = (SELECT test_case_id FROM test_results WHERE id = ?) AND r.id <> ?
+		WHERE r.item_type = 'TEST' AND r.test_case_id = (SELECT test_case_id FROM test_results WHERE id = ?) AND r.id <> ?
 		ORDER BY r.id DESC LIMIT ?`, pathID(r), pathID(r), limit)
 	if err != nil {
 		serverError(w, r, err)
@@ -665,7 +784,7 @@ func (d data) analytics(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rows, err := d.db.Query(`SELECT r.status, COUNT(*) FROM test_results r JOIN launches l ON l.id = r.launch_id
-		WHERE l.project_id = ? GROUP BY r.status`, pathID(r))
+		WHERE l.project_id = ? AND r.item_type = 'TEST' GROUP BY r.status`, pathID(r))
 	if err != nil {
 		serverError(w, r, err)
 		return
@@ -681,7 +800,7 @@ func (d data) analytics(w http.ResponseWriter, r *http.Request) {
 		dist[strings.ToLower(status)] = n
 	}
 	trend, err := d.db.Query(`SELECT l.id, l.name, l.ended_at, COUNT(r.id), COALESCE(SUM(r.status = 'PASSED'), 0)
-		FROM launches l LEFT JOIN test_results r ON r.launch_id = l.id
+		FROM launches l LEFT JOIN test_results r ON r.launch_id = l.id AND r.item_type = 'TEST'
 		WHERE l.project_id = ? AND l.ended_at IS NOT NULL GROUP BY l.id ORDER BY l.id`, pathID(r))
 	if err != nil {
 		serverError(w, r, err)
@@ -715,7 +834,7 @@ func (d data) kpi(w http.ResponseWriter, r *http.Request) {
 	var cases, total, passed int64
 	err := d.db.QueryRow(`SELECT (SELECT COUNT(*) FROM test_cases WHERE project_id = ?1),
 		COUNT(r.id), COALESCE(SUM(r.status = 'PASSED'), 0)
-		FROM launches l JOIN test_results r ON r.launch_id = l.id WHERE l.project_id = ?1`, pathID(r)).Scan(&cases, &total, &passed)
+		FROM launches l JOIN test_results r ON r.launch_id = l.id AND r.item_type = 'TEST' WHERE l.project_id = ?1`, pathID(r)).Scan(&cases, &total, &passed)
 	if err != nil {
 		serverError(w, r, err)
 		return

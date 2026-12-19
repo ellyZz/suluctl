@@ -1,0 +1,27 @@
+{
+ "body": [
+  {
+   "createdAt": "2026-12-19T21:46:26.02214",
+   "id": 2,
+   "launchId": 8,
+   "level": "INFO",
+   "message": "p.StoreInventoryDeepTests - GET /store/inventory",
+   "source": "allure-log-attachment",
+   "testResultId": 212,
+   "timestamp": "2026-08-10T12:49:13.745"
+  },
+  {
+   "createdAt": "2026-12-19T21:46:26.023384",
+   "id": 3,
+   "launchId": 8,
+   "level": "INFO",
+   "message": "p.StoreInventoryDeepTests - Response: status=200",
+   "source": "allure-log-attachment",
+   "testResultId": 212,
+   "timestamp": "2026-08-10T12:49:14.963"
+  }
+ ],
+ "method": "GET",
+ "path": "/api/test-results/212/logs?limit=100",
+ "status": 200
+}

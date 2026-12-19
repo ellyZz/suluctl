@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"sort"
 	"strings"
 	"testing"
 )
@@ -41,9 +42,15 @@ func upload(t *testing.T, h http.Handler, target string, fields map[string]strin
 	for k, v := range fields {
 		mw.WriteField(k, v)
 	}
-	for name, content := range files {
+	// In name order, as a directory upload sends them: case numbers follow arrival order.
+	names := make([]string, 0, len(files))
+	for name := range files {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	for _, name := range names {
 		part, _ := mw.CreateFormFile("files", name)
-		part.Write([]byte(content))
+		part.Write([]byte(files[name]))
 	}
 	mw.Close()
 	req := httptest.NewRequest("POST", target, &buf)
@@ -251,7 +258,7 @@ func TestDataSurvivesRestart(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		h := New(testToken, testWeb, db)
+		h := New(testToken, testWeb, db, t.TempDir())
 		if i == 0 {
 			call(t, h, "POST", "/api/projects", `{"name":"My repo","key":"REPO"}`)
 		}

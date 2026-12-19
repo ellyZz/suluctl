@@ -39,18 +39,45 @@ CREATE TABLE test_cases (
 	UNIQUE (project_id, test_id),
 	UNIQUE (project_id, number)
 );
+-- One row per reported item, as on the real server: a TEST, or a STEP or
+-- fixture hanging under one. Only TEST rows have a case and count in totals.
 CREATE TABLE test_results (
 	id            INTEGER PRIMARY KEY AUTOINCREMENT,
 	launch_id     INTEGER NOT NULL REFERENCES launches(id) ON DELETE CASCADE,
-	test_case_id  INTEGER NOT NULL REFERENCES test_cases(id) ON DELETE CASCADE,
-	history_id    TEXT NOT NULL,
+	item_type     TEXT NOT NULL DEFAULT 'TEST',
+	test_case_id  INTEGER REFERENCES test_cases(id) ON DELETE CASCADE,
+	parent_id     INTEGER REFERENCES test_results(id) ON DELETE CASCADE,
+	root_id       INTEGER REFERENCES test_results(id) ON DELETE CASCADE,
+	name          TEXT,
+	uuid          TEXT,
+	history_id    TEXT,
 	status        TEXT NOT NULL,
 	duration_ms   INTEGER,
+	start_ms      INTEGER,
+	stop_ms       INTEGER NOT NULL DEFAULT 0,
 	error_message TEXT,
 	stack_trace   TEXT,
-	stop          INTEGER NOT NULL DEFAULT 0,
 	created_at    TEXT NOT NULL,
 	UNIQUE (launch_id, history_id)
+);
+CREATE INDEX test_results_root ON test_results(root_id);
+CREATE INDEX test_results_launch ON test_results(launch_id);
+-- A reference from an item to a file uploaded beside the report. The file may
+-- arrive before or after the reference; it is looked up by name when read.
+CREATE TABLE attachments (
+	id         INTEGER PRIMARY KEY AUTOINCREMENT,
+	launch_id  INTEGER NOT NULL REFERENCES launches(id) ON DELETE CASCADE,
+	item_id    INTEGER NOT NULL REFERENCES test_results(id) ON DELETE CASCADE,
+	name       TEXT NOT NULL,
+	source     TEXT NOT NULL,
+	file_type  TEXT,
+	is_log     INTEGER NOT NULL DEFAULT 0,
+	created_at TEXT NOT NULL
+);
+CREATE INDEX attachments_item ON attachments(item_id);
+CREATE TABLE fixture_children (
+	fixture_id INTEGER NOT NULL REFERENCES test_results(id) ON DELETE CASCADE,
+	child_uuid TEXT NOT NULL
 );
 CREATE INDEX test_results_case ON test_results(test_case_id);
 CREATE TABLE import_files (

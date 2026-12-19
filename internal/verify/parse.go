@@ -45,6 +45,37 @@ type Test struct {
 	DurationMs *int64
 	Message    string
 	Trace      string
+
+	UUID        string // the report's own id for this attempt; containers refer to it
+	Start       int64  // when the attempt began (ms since the epoch), 0 if unknown
+	Steps       []Step
+	Attachments []Attachment
+}
+
+// Step is one step of a test or of a fixture, with its own steps and attachments.
+type Step struct {
+	Name        string
+	Status      string // passed | failed | broken | skipped | unknown
+	Start, Stop int64
+	Message     string
+	Trace       string
+	Steps       []Step
+	Attachments []Attachment
+}
+
+// Attachment names a file uploaded beside the report (Source is its file name).
+type Attachment struct {
+	Name   string `json:"name"`
+	Source string `json:"source"`
+	Type   string `json:"type"`
+}
+
+// Container groups tests (by UUID) under the fixtures that ran around them.
+type Container struct {
+	UUID     string
+	Children []string
+	Befores  []Step
+	Afters   []Step
 }
 
 // SpecRequirement is one "### Requirement:" block of a spec document.
@@ -234,14 +265,61 @@ func (s junitSuite) tests() []Test {
 	return out
 }
 
+type allureStep struct {
+	Name    string `json:"name"`
+	Status  string `json:"status"`
+	Start   int64  `json:"start"`
+	Stop    int64  `json:"stop"`
+	Details struct {
+		Message string `json:"message"`
+		Trace   string `json:"trace"`
+	} `json:"statusDetails"`
+	Steps       []allureStep `json:"steps"`
+	Attachments []Attachment `json:"attachments"`
+}
+
+func allureStatus(s string) string {
+	switch s {
+	case "passed", "failed", "broken", "skipped":
+		return s
+	}
+	return "unknown"
+}
+
+func toSteps(in []allureStep) []Step {
+	var out []Step
+	for _, s := range in {
+		out = append(out, Step{Name: s.Name, Status: allureStatus(s.Status), Start: s.Start, Stop: s.Stop,
+			Message: s.Details.Message, Trace: s.Details.Trace, Steps: toSteps(s.Steps), Attachments: s.Attachments})
+	}
+	return out
+}
+
+// ParseContainer reads an allure *-container.json.
+func ParseContainer(data []byte) (Container, bool) {
+	var c struct {
+		UUID     string       `json:"uuid"`
+		Children []string     `json:"children"`
+		Befores  []allureStep `json:"befores"`
+		Afters   []allureStep `json:"afters"`
+	}
+	if json.Unmarshal(data, &c) != nil {
+		return Container{}, false
+	}
+	return Container{UUID: c.UUID, Children: c.Children, Befores: toSteps(c.Befores), Afters: toSteps(c.Afters)}, true
+}
+
 type allureResult struct {
-	Name      string `json:"name"`
-	FullName  string `json:"fullName"`
-	Status    string `json:"status"`
-	Start     int64  `json:"start"`
-	Stop      int64  `json:"stop"`
-	HistoryID string `json:"historyId"`
-	Details   struct {
+	UUID        string       `json:"uuid"`
+	Steps       []allureStep `json:"steps"`
+	Attachments []Attachment `json:"attachments"`
+	Name        string       `json:"name"`
+	FullName    string       `json:"fullName"`
+	Status      string       `json:"status"`
+	Start       int64        `json:"start"`
+	Stop        int64        `json:"stop"`
+	HistoryID   string       `json:"historyId"`
+	Details     struct {
 		Message string `json:"message"`
 		Trace   string `json:"trace"`
 	} `json:"statusDetails"`
@@ -252,22 +330,24 @@ type allureResult struct {
 }
 
 func (r allureResult) test() Test {
-	status := "unknown"
-	switch r.Status {
-	case "passed", "failed", "broken", "skipped":
-		status = r.Status
-	}
 	container, _, _ := strings.Cut(r.FullName, "#")
 	loc := []string{container}
+	id := cmp.Or(r.FullName, r.Name)
 	for _, l := range r.Labels {
-		if l.Name == "testClass" || l.Name == "package" {
+		switch l.Name {
+		case "testClass", "package":
 			loc = append(loc, l.Value)
+		case "sulu_id": // the adapter's explicit link to a test case wins over the generated name
+			if strings.TrimSpace(l.Value) != "" {
+				id = l.Value
+			}
 		}
 	}
-	id := cmp.Or(r.FullName, r.Name)
-	t := Test{Name: id, ID: id, Short: cmp.Or(r.Name, id), Locators: loc, Status: status,
-		HistoryID: cmp.Or(r.HistoryID, r.FullName+"\x00"+r.Name), Stop: r.Stop,
-		Message: r.Details.Message, Trace: r.Details.Trace}
+	name := cmp.Or(r.FullName, r.Name)
+	t := Test{Name: name, ID: id, Short: cmp.Or(r.Name, name), Locators: loc, Status: allureStatus(r.Status),
+		HistoryID: cmp.Or(r.HistoryID, r.FullName+"\x00"+r.Name), Stop: r.Stop, Start: r.Start,
+		Message: r.Details.Message, Trace: r.Details.Trace,
+		UUID: r.UUID, Steps: toSteps(r.Steps), Attachments: r.Attachments}
 	if r.Stop >= r.Start && r.Start > 0 {
 		ms := r.Stop - r.Start
 		t.DurationMs = &ms
@@ -276,8 +356,9 @@ func (r allureResult) test() Test {
 }
 
 // ParseFile reads one report file: JUnit XML (*.xml) or an allure result
-// (*-result.json). Kind is "" for anything else, including XML that is not a
-// JUnit report.
+// (*-result.json), which carry tests, or an allure container or attachment,
+// which are only named. Kind is "" for anything else, including XML that is
+// not a JUnit report.
 func ParseFile(name string, data []byte) (kind string, tests []Test) {
 	switch {
 	case strings.HasSuffix(name, ".xml"):
@@ -292,6 +373,10 @@ func ParseFile(name string, data []byte) (kind string, tests []Test) {
 		if json.Unmarshal(data, &r) == nil {
 			return "ALLURE_RESULT", []Test{r.test()}
 		}
+	case strings.HasSuffix(name, "-container.json"):
+		return "ALLURE_CONTAINER", nil
+	case strings.Contains(name, "-attachment"):
+		return "ALLURE_ATTACHMENT", nil
 	}
 	return "", nil
 }

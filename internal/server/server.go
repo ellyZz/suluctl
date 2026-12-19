@@ -41,8 +41,10 @@ var logOutput io.Writer = os.Stderr
 
 // New returns the HTTP handler. token is the single credential: the sign-in
 // link carries it, the browser keeps it, the CLI reads it from the data dir.
-func New(token string, web fs.FS, db *sql.DB) http.Handler {
-	d := data{db}
+// attachments is the directory uploaded attachment files are kept in.
+func New(token string, web fs.FS, db *sql.DB, attachments string) http.Handler {
+	d := data{db: db, files: attachments}
+	access := &accessTokens{tokens: map[string]accessGrant{}}
 	started := time.Now().Format(timeLayout)
 	user := obj{"id": 1, "username": "local", "email": "local@localhost", "fullName": "Local user",
 		"role": "USER", "enabled": true, "deleted": false, "deletedAt": nil, "totpEnabled": false,
@@ -79,9 +81,6 @@ func New(token string, web fs.FS, db *sql.DB) http.Handler {
 		"GET /api/projects/{id}/test-plans", "GET /api/projects/{id}/custom-fields",
 		"GET /api/test-cases/{id}/custom-fields",
 		"GET /api/launches/project/{id}/environments",
-		// Real sections whose data the importer does not capture yet.
-		"GET /api/test-results/{id}/fixtures", "GET /api/test-results/{id}/logs",
-		"GET /api/test-results/{id}/attachments/tree",
 	} {
 		constant(pattern, func(*http.Request) any { return []any{} })
 	}
@@ -119,6 +118,14 @@ func New(token string, web fs.FS, db *sql.DB) http.Handler {
 	})
 	api.HandleFunc("POST /api/launches/{id}/tree", d.launchTree)
 	api.HandleFunc("GET /api/test-results/{id}/history", d.resultHistory)
+	api.HandleFunc("GET /api/test-results/{id}/fixtures", d.resultFixtures)
+	api.HandleFunc("GET /api/test-results/{id}/logs", d.resultLogs)
+	api.HandleFunc("GET /api/test-results/{id}/attachments", d.listAttachments(false))
+	api.HandleFunc("GET /api/test-results/{id}/attachments/tree", d.listAttachments(true))
+	api.HandleFunc("GET /api/test-results/{id}/attachments/{aid}/download", d.serveAttachment)
+	api.HandleFunc("POST /api/test-results/{id}/attachments/{aid}/access-token", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, http.StatusOK, obj{"token": access.mint(r.PathValue("aid")), "expiresInSeconds": int(accessTokenTTL.Seconds())})
+	})
 	api.HandleFunc("POST /api/test-cases/search", d.searchCases)
 	api.HandleFunc("POST /api/test-cases/folder-tree", d.folderTree)
 	api.HandleFunc("GET /api/test-cases/{id}", d.getCase)
@@ -145,6 +152,14 @@ func New(token string, web fs.FS, db *sql.DB) http.Handler {
 	root.HandleFunc("POST /api/auth/preflight", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, obj{"deploymentMode": "LOCAL", "billingUiEnabled": false, "registrationEnabled": false,
 			"ldapEnabled": false, "oidcEnabled": false, "oidcProviderKind": nil, "oidcProviderLabel": nil})
+	})
+	// The one read that takes a short-lived token in the address instead of the credential.
+	root.HandleFunc("GET /api/test-results/{id}/attachments/{aid}/raw", func(w http.ResponseWriter, r *http.Request) {
+		if !access.valid(r.URL.Query().Get("token"), r.PathValue("aid")) {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		d.serveAttachment(w, r)
 	})
 	root.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		bearer, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
