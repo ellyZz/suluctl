@@ -3,6 +3,7 @@ package cmd
 import (
 	"crypto/rand"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -13,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/ellyZz/suluctl/internal/server"
 )
@@ -39,6 +41,13 @@ func Up(args []string, out, errW io.Writer) int {
 		return 2
 	}
 
+	addr := net.JoinHostPort(host, fmt.Sprint(port))
+	running := isLocalInstance("http://" + addr)
+	if running && newLink {
+		// A new token on disk would not reach the running server, and would lock the CLI out of it.
+		fmt.Fprintln(errW, "Sulu is running: stop it first, then start it with --new-link.")
+		return 1
+	}
 	token, err := loadToken(dataDir, newLink)
 	if err != nil {
 		fmt.Fprintln(errW, err)
@@ -60,8 +69,12 @@ func Up(args []string, out, errW io.Writer) int {
 	}
 	defer db.Close()
 
-	addr := net.JoinHostPort(host, fmt.Sprint(port))
 	ln, err := net.Listen("tcp", addr)
+	if err != nil && running {
+		// Not an error: the user asked for a running instance and has one.
+		fmt.Fprintf(out, "Sulu is already running. Open this link to sign in:\n\n  http://%s/signin?token=%s\n", addr, token)
+		return 0
+	}
 	if err != nil {
 		fmt.Fprintf(errW, "cannot listen on %s: %v\nIs `suluctl up` already running? Otherwise choose another port with --port.\n", addr, err)
 		return 1
@@ -94,4 +107,18 @@ func loadToken(dataDir string, renew bool) (string, error) {
 		return "", err
 	}
 	return token, os.WriteFile(path, []byte(token+"\n"), 0o600)
+}
+
+// isLocalInstance reports whether a Local edition server answers at base.
+func isLocalInstance(base string) bool {
+	client := http.Client{Timeout: 2 * time.Second}
+	resp, err := client.Post(base+"/api/auth/preflight", "application/json", strings.NewReader("{}"))
+	if err != nil {
+		return false
+	}
+	defer resp.Body.Close()
+	var flags struct {
+		DeploymentMode string `json:"deploymentMode"`
+	}
+	return json.NewDecoder(resp.Body).Decode(&flags) == nil && flags.DeploymentMode == "LOCAL"
 }

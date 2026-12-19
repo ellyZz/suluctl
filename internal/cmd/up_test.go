@@ -1,6 +1,8 @@
 package cmd
 
 import (
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"testing"
@@ -25,5 +27,23 @@ func TestLoadToken(t *testing.T) {
 	}
 	if kept, _ := loadToken(dir, false); kept != renewed {
 		t.Error("the renewed token must persist")
+	}
+}
+
+// A second `suluctl up` must recognise its own server on the port, and nothing else.
+func TestIsLocalInstance(t *testing.T) {
+	if !isLocalInstance(localInstance(t).URL) {
+		t.Error("the Local server was not recognised")
+	}
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`{"deploymentMode":"SAAS"}`))
+	}))
+	defer other.Close()
+	if isLocalInstance(other.URL) {
+		t.Error("another program on the port was taken for the Local server")
+	}
+	other.Close()
+	if isLocalInstance(other.URL) {
+		t.Error("a closed port was taken for the Local server")
 	}
 }
