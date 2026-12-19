@@ -236,6 +236,67 @@ shows in that result's Logs panel in Sulu.
 > finishes, so anything logged on the same thread *between* tests (e.g. a class-level
 > `@AfterAll`/`@AfterClass`) lands at the head of the next test's log.
 
+### `suluctl verify`
+
+Answers one question from the repository alone, with no Sulu instance and no
+network: **which specs and requirements are proven by passing tests?**
+
+```bash
+suluctl verify                 # specs in openspec/specs, reports in the usual places
+suluctl verify --gate          # exit 1 if anything is failing or a marker is wrong
+suluctl verify --strict        # ...and also if anything is unverified
+suluctl verify --json          # one JSON document on stdout, for an agent or CI
+```
+
+Link a test file to a spec with a comment anywhere in the file:
+
+```java
+// @spec user-auth                   every test in this file verifies the user-auth spec
+// @spec user-auth#Password reset    ...or one requirement of it
+```
+
+The spec id is the spec's directory under the spec root (`openspec/specs/user-auth/spec.md`
+→ `user-auth`); a requirement is a `### Requirement: <name>` heading, matched
+ignoring case and extra spaces.
+
+- **passing** — at least one linked test, and every linked test passed
+- **failing** — a linked test failed (or is broken)
+- **unverified** — no linked test, or a linked test was skipped
+
+A marker that names only a spec gives a status to the spec, not to its
+requirements. A marker naming an unknown spec or requirement is reported with
+its file and line. A marked file whose tests are not in any report is listed
+too, so an unsupported report format is not mistaken for a missing test.
+
+| Flag | Default | |
+|---|---|---|
+| `--dir` | `.` | repository root; test files under it are scanned for markers |
+| `--specs` | `<dir>/openspec/specs` | spec directory |
+| `--results` | see below | report directory, file, or glob; repeatable |
+
+Without `--results`, these locations under `--dir` are read if they exist:
+`allure-results`, `build/allure-results`, `target/allure-results`,
+`build/test-results`, `target/surefire-reports`, `test-results`, `junit.xml`.
+Reports are JUnit XML (`*.xml`) and allure-results (`*-result.json`).
+
+Exit codes: `0` computed, `1` a gate failed, `2` bad usage or nothing to verify.
+
+A test is tied to a marked file by name: the file's path is compared with the
+class, module or file name the report gives for the test. Checked on real
+projects:
+
+| Framework | Report | Works |
+|---|---|---|
+| JUnit 5 (Gradle) | JUnit XML, allure-results | yes |
+| TestNG (Gradle) | JUnit XML | yes |
+| pytest | allure-results | yes |
+| Playwright | allure-results | yes |
+| xUnit (.NET) | allure-results | yes |
+
+Limits: two marked files with the same name in different directories can both
+claim a test when the report carries no directory; a class whose name differs
+from its file (common in Kotlin) is not matched.
+
 ### `suluctl sync-ids`
 
 After a first real run, auto-created test cases get an ugly id equal to the test's structural

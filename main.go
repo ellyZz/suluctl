@@ -21,6 +21,7 @@ Usage:
   suluctl sync-ids [--framework X] [--package P] [--dir D] [--dry-run] [--force]
   suluctl upload   --results <dir|file|glob> [flags]
   suluctl watch    --results <dir> [flags] -- <test command...>
+  suluctl verify   [--dir D] [--specs D] [--results P] [--json] [--gate] [--strict]
   suluctl version
 
 Config (flags override env): SULU_URL, SULU_TOKEN, SULU_PROJECT_ID, SULU_LAUNCH_NAME.
@@ -41,6 +42,8 @@ func run(args []string) int {
 		return cmd.Upload(args[1:], os.Stdout, os.Stderr, version)
 	case "watch":
 		return cmd.Watch(args[1:], os.Stdout, os.Stderr, version)
+	case "verify":
+		return cmd.Verify(args[1:], os.Stdout, os.Stderr)
 	case "init":
 		return cmd.Init(args[1:], os.Stdout, os.Stderr, version)
 	case "sync-ids":
