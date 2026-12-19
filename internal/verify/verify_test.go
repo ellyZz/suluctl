@@ -35,6 +35,17 @@ func TestParseSpecs(t *testing.T) {
 	}
 }
 
+func TestParseSpecBodiesAndScenarios(t *testing.T) {
+	got := ParseSpec("# tags\n\n## Requirements\n\n### Requirement: Create\nA tag SHALL have a name.\n\n#### Scenario: Valid\n- **WHEN** x\n- **THEN** y\n\n#### Scenario: Duplicate\n- **WHEN** z\n\n### Requirement: Delete\nGone.\n\n## Notes\nnot part of Delete\n")
+	want := []SpecRequirement{
+		{Name: "Create", Body: "A tag SHALL have a name.", Scenarios: []SpecScenario{{"Valid", "- **WHEN** x\n- **THEN** y"}, {"Duplicate", "- **WHEN** z"}}},
+		{Name: "Delete", Body: "Gone."},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got %+v", got)
+	}
+}
+
 func TestScanMarkers(t *testing.T) {
 	root := t.TempDir()
 	write(t, root, "src/test/java/com/x/AuthTest.java", "// @spec user-auth\n/* @spec user-auth#Password reset */\nclass AuthTest {}\n")

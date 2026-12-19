@@ -4,7 +4,6 @@
 package verify
 
 import (
-	"bufio"
 	"cmp"
 	"encoding/json"
 	"encoding/xml"
@@ -48,8 +47,70 @@ type Test struct {
 	Trace      string
 }
 
-// ParseSpecs reads every spec.md under root. Requirements are the
-// "### Requirement: <name>" headings outside fenced code blocks.
+// SpecRequirement is one "### Requirement:" block of a spec document.
+type SpecRequirement struct {
+	Name      string
+	Body      string // the text before the first scenario
+	Scenarios []SpecScenario
+}
+
+// SpecScenario is one "#### Scenario:" block of a requirement.
+type SpecScenario struct{ Name, Body string }
+
+// ParseSpec splits a spec document into requirements and scenarios. Only the
+// two heading forms count, and never inside a fenced code block. A requirement
+// ends at the next heading of its level or above; so does a scenario.
+func ParseSpec(content string) []SpecRequirement {
+	var reqs []SpecRequirement
+	var body *string // where plain lines currently go; nil outside any requirement
+	fenced := false
+	for _, line := range strings.Split(strings.ReplaceAll(content, "\r\n", "\n"), "\n") {
+		if strings.HasPrefix(strings.TrimSpace(line), "```") {
+			fenced = !fenced
+		}
+		if !fenced {
+			if name, ok := strings.CutPrefix(line, "### Requirement:"); ok {
+				reqs = append(reqs, SpecRequirement{Name: strings.TrimSpace(name)})
+				body = &reqs[len(reqs)-1].Body
+				continue
+			}
+			if name, ok := strings.CutPrefix(line, "#### Scenario:"); ok && len(reqs) > 0 {
+				r := &reqs[len(reqs)-1]
+				r.Scenarios = append(r.Scenarios, SpecScenario{Name: strings.TrimSpace(name)})
+				body = &r.Scenarios[len(r.Scenarios)-1].Body
+				continue
+			}
+			if level := headingLevel(line); level > 0 && level <= 3 {
+				body = nil // a heading that closes the requirement
+			} else if level == 4 && len(reqs) > 0 {
+				body = nil // a non-scenario heading closes the scenario
+			}
+		}
+		if body != nil {
+			*body += line + "\n"
+		}
+	}
+	for i := range reqs {
+		reqs[i].Body = strings.TrimSpace(reqs[i].Body)
+		for j := range reqs[i].Scenarios {
+			reqs[i].Scenarios[j].Body = strings.TrimSpace(reqs[i].Scenarios[j].Body)
+		}
+	}
+	return reqs
+}
+
+func headingLevel(line string) int {
+	n := 0
+	for n < len(line) && line[n] == '#' {
+		n++
+	}
+	if n == 0 || n >= len(line) || line[n] != ' ' {
+		return 0
+	}
+	return n
+}
+
+// ParseSpecs reads every spec.md under root.
 func ParseSpecs(root string) ([]Spec, error) {
 	var specs []Spec
 	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
@@ -60,27 +121,16 @@ func ParseSpecs(root string) ([]Spec, error) {
 		if err != nil {
 			return err
 		}
-		f, err := os.Open(path)
+		data, err := os.ReadFile(path)
 		if err != nil {
 			return err
 		}
-		defer f.Close()
 		spec := Spec{ID: filepath.ToSlash(rel)}
-		fenced := false
-		sc := bufio.NewScanner(f)
-		sc.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
-		for sc.Scan() {
-			line := sc.Text()
-			if strings.HasPrefix(strings.TrimSpace(line), "```") {
-				fenced = !fenced
-				continue
-			}
-			if name, ok := strings.CutPrefix(line, "### Requirement:"); ok && !fenced {
-				spec.Requirements = append(spec.Requirements, strings.TrimSpace(name))
-			}
+		for _, r := range ParseSpec(string(data)) {
+			spec.Requirements = append(spec.Requirements, r.Name)
 		}
 		specs = append(specs, spec)
-		return sc.Err()
+		return nil
 	})
 	sort.Slice(specs, func(i, j int) bool { return specs[i].ID < specs[j].ID })
 	return specs, err

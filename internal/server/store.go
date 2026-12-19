@@ -59,6 +59,42 @@ CREATE TABLE import_files (
 	kind      TEXT NOT NULL,
 	status    TEXT NOT NULL
 );
+`, `
+CREATE TABLE spec_documents (
+	id         INTEGER PRIMARY KEY AUTOINCREMENT,
+	project_id INTEGER NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+	path       TEXT NOT NULL,
+	title      TEXT NOT NULL,
+	content    TEXT NOT NULL,
+	revision   TEXT,
+	created_at TEXT NOT NULL,
+	updated_at TEXT NOT NULL,
+	synced_at  TEXT NOT NULL,
+	UNIQUE (project_id, path)
+);
+CREATE TABLE spec_requirements (
+	id          INTEGER PRIMARY KEY AUTOINCREMENT,
+	document_id INTEGER NOT NULL REFERENCES spec_documents(id) ON DELETE CASCADE,
+	ordinal     INTEGER NOT NULL,
+	name        TEXT NOT NULL,
+	body        TEXT NOT NULL
+);
+CREATE TABLE spec_scenarios (
+	id             INTEGER PRIMARY KEY AUTOINCREMENT,
+	requirement_id INTEGER NOT NULL REFERENCES spec_requirements(id) ON DELETE CASCADE,
+	ordinal        INTEGER NOT NULL,
+	name           TEXT NOT NULL,
+	body           TEXT NOT NULL
+);
+-- A link names its test by id, not by case row: the repository can declare
+-- it before that test has ever been reported. requirement '' = the spec as a whole.
+CREATE TABLE spec_links (
+	id          INTEGER PRIMARY KEY AUTOINCREMENT,
+	document_id INTEGER NOT NULL REFERENCES spec_documents(id) ON DELETE CASCADE,
+	requirement TEXT NOT NULL DEFAULT '',
+	test_id     TEXT NOT NULL,
+	UNIQUE (document_id, requirement, test_id)
+);
 `}
 
 // OpenDB opens (and creates or upgrades) the database file. synchronous=NORMAL
