@@ -225,6 +225,10 @@ func sendSpecs(client *api.Client, projectID int64, repo repository) error {
 	docs := []document{}
 	for _, s := range repo.specs {
 		file := filepath.Join(repo.specsDir, filepath.FromSlash(s.ID), "spec.md")
+		// Checked again at the moment of reading: the file is about to leave the machine.
+		if info, err := os.Lstat(file); err != nil || !info.Mode().IsRegular() {
+			return fmt.Errorf("%s is not a regular file; refusing to send it", file)
+		}
 		content, err := os.ReadFile(file)
 		if err != nil {
 			return err

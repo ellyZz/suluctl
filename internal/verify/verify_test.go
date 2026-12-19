@@ -25,6 +25,14 @@ func TestParseSpecs(t *testing.T) {
 	write(t, root, "identity/user-auth/spec.md", "# x\n### Requirement: Login\n```\n### Requirement: In a code block\n```\n###  Requirement: not a heading\n### Requirement:  Password reset \n#### Scenario: s\n")
 	write(t, root, "tags/spec.md", "### Requirement: Create\n")
 	write(t, root, "tags/notes.md", "### Requirement: Ignored file\n")
+	// A symlinked spec.md is not a spec: it could point at any file on the machine.
+	secret := write(t, t.TempDir(), "id_rsa", "### Requirement: Leaked\n")
+	if err := os.MkdirAll(filepath.Join(root, "evil"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(secret, filepath.Join(root, "evil", "spec.md")); err != nil {
+		t.Skip("symlinks unavailable:", err)
+	}
 	got, err := ParseSpecs(root)
 	if err != nil {
 		t.Fatal(err)

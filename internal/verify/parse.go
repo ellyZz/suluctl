@@ -117,6 +117,11 @@ func ParseSpecs(root string) ([]Spec, error) {
 		if err != nil || d.IsDir() || d.Name() != "spec.md" {
 			return err
 		}
+		// A spec.md that is a symlink could point anywhere on the machine, and
+		// sync sends spec contents to a server. Only real files are specs.
+		if !d.Type().IsRegular() {
+			return nil
+		}
 		rel, err := filepath.Rel(root, filepath.Dir(path))
 		if err != nil {
 			return err
