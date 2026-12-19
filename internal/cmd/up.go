@@ -71,8 +71,10 @@ func Up(args []string, out, errW io.Writer) int {
 
 	ln, err := net.Listen("tcp", addr)
 	if err != nil && running {
-		// Not an error: the user asked for a running instance and has one.
-		fmt.Fprintf(out, "Sulu is already running. Open this link to sign in:\n\n  http://%s/signin?token=%s\n", addr, token)
+		// Not an error: the user asked for a running instance and has one. The
+		// sign-in link is not printed again: whatever holds the port only claims
+		// to be Sulu, and the link would hand it the token.
+		fmt.Fprintf(out, "Sulu is already running at http://%s\nFor a new sign-in link, stop it and start it again.\n", addr)
 		return 0
 	}
 	if err != nil {
