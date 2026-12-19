@@ -1,0 +1,34 @@
+{
+ "body": {
+  "automationBreakdown": {
+   "automated": 3,
+   "manual": 0
+  },
+  "passRateTrend": [
+   {
+    "finishedAt": "2026-12-19T21:00:47.682005",
+    "launchId": 8,
+    "launchName": "import-1",
+    "passRatePercent": 33.3,
+    "totalResults": 3
+   },
+   {
+    "finishedAt": "2026-12-19T21:00:47.765421",
+    "launchId": 9,
+    "launchName": "import-2",
+    "passRatePercent": 33.3,
+    "totalResults": 3
+   }
+  ],
+  "statusDistribution": {
+   "broken": 0,
+   "failed": 2,
+   "passed": 2,
+   "skipped": 2,
+   "unknown": 0
+  }
+ },
+ "method": "GET",
+ "path": "/api/projects/2/analytics?period=30d",
+ "status": 200
+}

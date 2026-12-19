@@ -110,7 +110,7 @@ func overlap(file, test []string, baseLen int) int {
 func statusOf(tests []Test) (status string, failed, skipped []string) {
 	for _, t := range tests {
 		switch t.Status {
-		case "failed":
+		case "failed", "broken":
 			failed = append(failed, t.Name)
 		case "passed":
 		default: // skipped or unknown: proves nothing
@@ -221,7 +221,7 @@ func Compute(specs []Spec, markers []Marker, tests []Test) Result {
 
 // Print writes the human-readable summary.
 func (r Result) Print(w io.Writer) {
-	fmt.Fprintf(w, "Tests:        %d passed, %d failed, %d skipped\n", r.Tests["passed"], r.Tests["failed"], r.Tests["skipped"]+r.Tests["unknown"])
+	fmt.Fprintf(w, "Tests:        %d passed, %d failed, %d skipped\n", r.Tests["passed"], r.Tests["failed"]+r.Tests["broken"], r.Tests["skipped"]+r.Tests["unknown"])
 	if len(r.Specs) == 0 {
 		return
 	}

@@ -1,0 +1,17 @@
+{
+ "body": {
+  "files": [
+   {
+    "error": null,
+    "fileName": "junit.xml",
+    "kind": "JUNIT_XML",
+    "status": "PARSED"
+   }
+  ],
+  "launchId": 9,
+  "launchUuid": "de31ca83-8597-40e9-b374-7ca5df25a62f"
+ },
+ "method": "POST",
+ "path": "/api/import/runs",
+ "status": 200
+}

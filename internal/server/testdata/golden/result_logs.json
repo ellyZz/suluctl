@@ -1,0 +1,6 @@
+{
+ "body": [],
+ "method": "GET",
+ "path": "/api/test-results/204/logs?limit=100",
+ "status": 200
+}

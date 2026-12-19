@@ -1,0 +1,14 @@
+{
+ "body": [
+  {
+   "defaultTree": true,
+   "fieldIds": [],
+   "id": 4,
+   "name": "All",
+   "projectId": 2
+  }
+ ],
+ "method": "GET",
+ "path": "/api/projects/2/trees",
+ "status": 200
+}

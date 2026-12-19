@@ -1,0 +1,6 @@
+{
+ "body": [],
+ "method": "GET",
+ "path": "/api/projects/2/tags",
+ "status": 200
+}

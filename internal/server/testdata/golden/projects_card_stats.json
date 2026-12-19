@@ -1,0 +1,21 @@
+{
+ "body": [
+  {
+   "automatedPercent": 46,
+   "automatedTestCases": 32,
+   "launchCount": 7,
+   "manualTestCases": 38,
+   "projectId": 1
+  },
+  {
+   "automatedPercent": 100,
+   "automatedTestCases": 3,
+   "launchCount": 2,
+   "manualTestCases": 0,
+   "projectId": 2
+  }
+ ],
+ "method": "GET",
+ "path": "/api/projects/card-stats",
+ "status": 200
+}

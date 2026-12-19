@@ -21,6 +21,7 @@ Usage:
   suluctl sync-ids [--framework X] [--package P] [--dir D] [--dry-run] [--force]
   suluctl upload   --results <dir|file|glob> [flags]
   suluctl watch    --results <dir> [flags] -- <test command...>
+  suluctl up       [--port N] [--data D] [--frontend D] [--new-link]
   suluctl verify   [--dir D] [--specs D] [--results P] [--json] [--gate] [--strict]
   suluctl version
 
@@ -42,6 +43,8 @@ func run(args []string) int {
 		return cmd.Upload(args[1:], os.Stdout, os.Stderr, version)
 	case "watch":
 		return cmd.Watch(args[1:], os.Stdout, os.Stderr, version)
+	case "up":
+		return cmd.Up(args[1:], os.Stdout, os.Stderr)
 	case "verify":
 		return cmd.Verify(args[1:], os.Stdout, os.Stderr)
 	case "init":

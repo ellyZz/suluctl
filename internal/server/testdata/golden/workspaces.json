@@ -1,0 +1,23 @@
+{
+ "body": [
+  {
+   "createdAt": "2026-12-19T21:00:09.52384",
+   "id": "19ee2df6-eccc-45f7-a045-113bd5781c16",
+   "isPublic": true,
+   "name": "DEMO_WORKSPACE",
+   "role": null,
+   "slug": "demo-workspace"
+  },
+  {
+   "createdAt": "2026-12-19T21:00:34.617474",
+   "id": "81291fac-fdc6-4d6b-942b-0269befbca30",
+   "isPublic": false,
+   "name": "Local",
+   "role": null,
+   "slug": "local"
+  }
+ ],
+ "method": "GET",
+ "path": "/api/workspaces",
+ "status": 200
+}

@@ -1,0 +1,6 @@
+{
+ "body": [],
+ "method": "GET",
+ "path": "/api/launches/project/2/environments",
+ "status": 200
+}

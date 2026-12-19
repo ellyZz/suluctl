@@ -1,0 +1,63 @@
+{
+ "body": {
+  "root": {
+   "children": [],
+   "count": 3,
+   "fieldId": null,
+   "folderId": null,
+   "testResults": [
+    {
+     "assigneeUserId": null,
+     "assigneeUsername": null,
+     "automationStatus": "AUTOMATED",
+     "displayId": "REPO-1",
+     "durationMs": 400,
+     "flaky": false,
+     "retryCount": 0,
+     "startTime": null,
+     "status": "PASSED",
+     "testCaseId": 71,
+     "testId": "com.example.AuthTest.logsIn",
+     "testName": "logsIn",
+     "testResultId": 203
+    },
+    {
+     "assigneeUserId": null,
+     "assigneeUsername": null,
+     "automationStatus": "AUTOMATED",
+     "displayId": "REPO-2",
+     "durationMs": 500,
+     "flaky": false,
+     "retryCount": 0,
+     "startTime": null,
+     "status": "FAILED",
+     "testCaseId": 72,
+     "testId": "com.example.AuthTest.rejectsBadPassword",
+     "testName": "rejectsBadPassword",
+     "testResultId": 204
+    },
+    {
+     "assigneeUserId": null,
+     "assigneeUsername": null,
+     "automationStatus": "AUTOMATED",
+     "displayId": "REPO-3",
+     "durationMs": 0,
+     "flaky": false,
+     "retryCount": 0,
+     "startTime": null,
+     "status": "SKIPPED",
+     "testCaseId": 73,
+     "testId": "com.example.AuthTest.resetsPassword",
+     "testName": "resetsPassword",
+     "testResultId": 205
+    }
+   ],
+   "value": null
+  },
+  "totalResults": 3,
+  "truncated": false
+ },
+ "method": "POST",
+ "path": "/api/launches/9/tree",
+ "status": 200
+}

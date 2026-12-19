@@ -1,0 +1,18 @@
+{
+ "body": [
+  {
+   "durationMs": 500,
+   "endTime": null,
+   "flaky": false,
+   "launchId": 8,
+   "launchName": "import-1",
+   "launchNumber": 1,
+   "startTime": null,
+   "status": "FAILED",
+   "testResultId": 201
+  }
+ ],
+ "method": "GET",
+ "path": "/api/test-results/204/history?limit=20",
+ "status": 200
+}

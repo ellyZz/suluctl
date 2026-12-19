@@ -79,10 +79,10 @@ func TestParseReports(t *testing.T) {
 		statuses[tc.Name] = tc.Status
 	}
 	want := map[string]string{
-		"com.x.AuthTest.logsIn": "passed", "com.x.AuthTest.rejects": "failed", "com.x.AuthTest.boom": "failed",
+		"com.x.AuthTest.logsIn": "passed", "com.x.AuthTest.rejects": "failed", "com.x.AuthTest.boom": "broken",
 		"tests.test_tags.test_create": "skipped",
 		"tests.test_tags#test_create": "passed", // the retry, not the first attempt
-		"tests/auth.spec.ts#b":        "failed",
+		"tests/auth.spec.ts#b":        "broken",
 	}
 	if !reflect.DeepEqual(statuses, want) {
 		t.Fatalf("got %v", statuses)

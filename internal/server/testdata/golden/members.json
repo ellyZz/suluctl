@@ -1,0 +1,19 @@
+{
+ "body": [
+  {
+   "addedAt": "2026-12-19T21:00:47.452871",
+   "addedByUsername": null,
+   "fullName": "System Administrator",
+   "id": 1,
+   "projectId": 2,
+   "projectName": null,
+   "role": "OWNER",
+   "roleId": 1,
+   "userId": 1,
+   "username": "admin"
+  }
+ ],
+ "method": "GET",
+ "path": "/api/projects/2/members",
+ "status": 200
+}

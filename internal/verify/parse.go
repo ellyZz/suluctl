@@ -5,6 +5,7 @@ package verify
 
 import (
 	"bufio"
+	"cmp"
 	"encoding/json"
 	"encoding/xml"
 	"io/fs"
@@ -12,6 +13,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -34,7 +36,16 @@ type Marker struct {
 type Test struct {
 	Name     string
 	Locators []string
-	Status   string // passed | failed | skipped | unknown
+	Status   string // passed | failed | broken | skipped | unknown
+
+	// What a server needs to store the result; verify itself ignores these.
+	ID         string // stable identity of the test across runs
+	Short      string // display name without the class or module
+	HistoryID  string // collapses retries of one test within a run
+	Stop       int64  // when the attempt ended (ms); the latest attempt wins
+	DurationMs *int64
+	Message    string
+	Trace      string
 }
 
 // ParseSpecs reads every spec.md under root. Requirements are the
@@ -123,30 +134,44 @@ func ScanMarkers(root string) ([]Marker, error) {
 type junitSuite struct {
 	Suites []junitSuite `xml:"testsuite"`
 	Cases  []struct {
-		Classname string    `xml:"classname,attr"`
-		Name      string    `xml:"name,attr"`
-		File      string    `xml:"file,attr"`
-		Failure   *struct{} `xml:"failure"`
-		Error     *struct{} `xml:"error"`
-		Skipped   *struct{} `xml:"skipped"`
+		Classname string        `xml:"classname,attr"`
+		Name      string        `xml:"name,attr"`
+		File      string        `xml:"file,attr"`
+		Time      string        `xml:"time,attr"`
+		Failure   *junitProblem `xml:"failure"`
+		Error     *junitProblem `xml:"error"`
+		Skipped   *struct{}     `xml:"skipped"`
 	} `xml:"testcase"`
+}
+
+type junitProblem struct {
+	Message string `xml:"message,attr"`
+	Text    string `xml:",chardata"`
 }
 
 func (s junitSuite) tests() []Test {
 	var out []Test
 	for _, c := range s.Cases {
-		status := "passed"
-		switch {
-		case c.Failure != nil || c.Error != nil:
-			status = "failed"
-		case c.Skipped != nil:
-			status = "skipped"
-		}
-		name := c.Name
+		t := Test{Name: c.Name, Short: c.Name, Locators: []string{c.File, c.Classname}, Status: "passed"}
 		if c.Classname != "" {
-			name = c.Classname + "." + c.Name
+			t.Name = c.Classname + "." + c.Name
 		}
-		out = append(out, Test{Name: name, Locators: []string{c.File, c.Classname}, Status: status})
+		t.ID, t.HistoryID = t.Name, t.Name
+		switch problem := cmp.Or(c.Failure, c.Error); {
+		case c.Failure != nil:
+			t.Status = "failed"
+			t.Message, t.Trace = problem.Message, strings.TrimSpace(problem.Text)
+		case c.Error != nil:
+			t.Status = "broken"
+			t.Message, t.Trace = problem.Message, strings.TrimSpace(problem.Text)
+		case c.Skipped != nil:
+			t.Status = "skipped"
+		}
+		if secs, err := strconv.ParseFloat(c.Time, 64); err == nil {
+			ms := int64(secs * 1000)
+			t.DurationMs = &ms
+		}
+		out = append(out, t)
 	}
 	for _, sub := range s.Suites {
 		out = append(out, sub.tests()...)
@@ -158,47 +183,85 @@ type allureResult struct {
 	Name      string `json:"name"`
 	FullName  string `json:"fullName"`
 	Status    string `json:"status"`
+	Start     int64  `json:"start"`
 	Stop      int64  `json:"stop"`
 	HistoryID string `json:"historyId"`
-	Labels    []struct {
+	Details   struct {
+		Message string `json:"message"`
+		Trace   string `json:"trace"`
+	} `json:"statusDetails"`
+	Labels []struct {
 		Name  string `json:"name"`
 		Value string `json:"value"`
 	} `json:"labels"`
 }
 
-// ParseReports reads JUnit XML (*.xml) and allure-results (*-result.json)
-// files; anything else is ignored. An allure test reported more than once
-// (retries) counts once, with its latest attempt.
+func (r allureResult) test() Test {
+	status := "unknown"
+	switch r.Status {
+	case "passed", "failed", "broken", "skipped":
+		status = r.Status
+	}
+	container, _, _ := strings.Cut(r.FullName, "#")
+	loc := []string{container}
+	for _, l := range r.Labels {
+		if l.Name == "testClass" || l.Name == "package" {
+			loc = append(loc, l.Value)
+		}
+	}
+	id := cmp.Or(r.FullName, r.Name)
+	t := Test{Name: id, ID: id, Short: cmp.Or(r.Name, id), Locators: loc, Status: status,
+		HistoryID: cmp.Or(r.HistoryID, r.FullName+"\x00"+r.Name), Stop: r.Stop,
+		Message: r.Details.Message, Trace: r.Details.Trace}
+	if r.Stop >= r.Start && r.Start > 0 {
+		ms := r.Stop - r.Start
+		t.DurationMs = &ms
+	}
+	return t
+}
+
+// ParseFile reads one report file: JUnit XML (*.xml) or an allure result
+// (*-result.json). Kind is "" for anything else, including XML that is not a
+// JUnit report.
+func ParseFile(name string, data []byte) (kind string, tests []Test) {
+	switch {
+	case strings.HasSuffix(name, ".xml"):
+		var suite junitSuite
+		if xml.Unmarshal(data, &suite) == nil {
+			if tests = suite.tests(); len(tests) > 0 {
+				return "JUNIT_XML", tests
+			}
+		}
+	case strings.HasSuffix(name, "-result.json"):
+		var r allureResult
+		if json.Unmarshal(data, &r) == nil {
+			return "ALLURE_RESULT", []Test{r.test()}
+		}
+	}
+	return "", nil
+}
+
+// ParseReports reads report files; anything that is not a report is ignored.
+// An allure test reported more than once (retries) counts once, with its
+// latest attempt.
 func ParseReports(files []string) ([]Test, error) {
 	var tests []Test
-	latest := map[string]allureResult{}
+	latest := map[string]Test{}
 	for _, path := range files {
-		switch {
-		case strings.HasSuffix(path, ".xml"):
-			data, err := os.ReadFile(path)
-			if err != nil {
-				return nil, err
-			}
-			var suite junitSuite
-			if xml.Unmarshal(data, &suite) == nil { // not JUnit XML — ignore
-				tests = append(tests, suite.tests()...)
-			}
-		case strings.HasSuffix(path, "-result.json"):
-			data, err := os.ReadFile(path)
-			if err != nil {
-				return nil, err
-			}
-			var r allureResult
-			if json.Unmarshal(data, &r) != nil {
-				continue
-			}
-			key := r.HistoryID
-			if key == "" {
-				key = r.FullName + "\x00" + r.Name
-			}
-			if prev, ok := latest[key]; !ok || r.Stop >= prev.Stop {
-				latest[key] = r
-			}
+		if !strings.HasSuffix(path, ".xml") && !strings.HasSuffix(path, "-result.json") {
+			continue
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return nil, err
+		}
+		kind, parsed := ParseFile(path, data)
+		if kind != "ALLURE_RESULT" {
+			tests = append(tests, parsed...)
+			continue
+		}
+		if prev, ok := latest[parsed[0].HistoryID]; !ok || parsed[0].Stop >= prev.Stop {
+			latest[parsed[0].HistoryID] = parsed[0]
 		}
 	}
 	keys := make([]string, 0, len(latest))
@@ -207,26 +270,7 @@ func ParseReports(files []string) ([]Test, error) {
 	}
 	sort.Strings(keys)
 	for _, k := range keys {
-		r := latest[k]
-		status := "unknown"
-		switch r.Status {
-		case "passed", "skipped":
-			status = r.Status
-		case "failed", "broken":
-			status = "failed"
-		}
-		container, _, _ := strings.Cut(r.FullName, "#")
-		loc := []string{container}
-		for _, l := range r.Labels {
-			if l.Name == "testClass" || l.Name == "package" {
-				loc = append(loc, l.Value)
-			}
-		}
-		name := r.FullName
-		if name == "" {
-			name = r.Name
-		}
-		tests = append(tests, Test{Name: name, Locators: loc, Status: status})
+		tests = append(tests, latest[k])
 	}
 	return tests, nil
 }

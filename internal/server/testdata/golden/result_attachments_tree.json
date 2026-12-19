@@ -1,0 +1,6 @@
+{
+ "body": [],
+ "method": "GET",
+ "path": "/api/test-results/204/attachments/tree",
+ "status": 200
+}
