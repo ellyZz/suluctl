@@ -239,6 +239,22 @@ func TestOverviewAgreesWithVerify(t *testing.T) {
 	}
 }
 
+// The real server gained the same endpoint; this is its recorded answer for a
+// project with a regression, a fix, a failing requirement and an unverified spec.
+func TestOverviewMatchesRealServer(t *testing.T) {
+	h := seeded(t)
+	const p = "com.example.AuthTest."
+	syncAuth(t, h, []any{link("Login", p+"rejectsBadPassword"), link("Logout", p+"logsIn")})
+	g := loadGolden(t, "overview")
+	code, got := call(t, h, "GET", "/api/projects/1/overview", "")
+	if code != g.Status {
+		t.Fatalf("status %d, real server %d", code, g.Status)
+	}
+	if diffs := sameShape("body", g.Body, got); len(diffs) > 0 {
+		t.Errorf("structure:\n  %s", strings.Join(diffs, "\n  "))
+	}
+}
+
 func TestOverviewShowsWhatChanged(t *testing.T) {
 	h := newServer(t)
 	call(t, h, "POST", "/api/projects", `{"name":"My repo","key":"REPO"}`)

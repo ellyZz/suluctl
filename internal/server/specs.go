@@ -492,7 +492,19 @@ func (d data) overview(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeJSON(w, http.StatusOK, obj{"specs": specs, "specCounts": specCounts, "requirementCounts": reqCounts,
-		"latestLaunch": latest, "previousLaunch": previous, "changes": changes})
+		"latestLaunch": launchSummary(latest), "previousLaunch": launchSummary(previous), "changes": changes})
+}
+
+// launchSummary keeps the fields the real server's overview carries for a launch.
+func launchSummary(l obj) any {
+	if l == nil {
+		return nil
+	}
+	out := obj{}
+	for _, k := range []string{"id", "number", "name", "totalTests", "passedTests", "failedTests", "brokenTests", "skippedTests", "unknownTests"} {
+		out[k] = l[k]
+	}
+	return out
 }
 
 func orEmpty(s []string) []string {
