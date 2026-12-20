@@ -105,6 +105,8 @@ func TestHookUnverified(t *testing.T) {
 	wantSilence(t, r.stop("s", false))
 	t.Setenv(verifyArgsEnv, "--strict")
 	wantBlock(t, r.stop("s", false), `requirement "Password reset" of spec user-auth is unverified`)
+	verifyRepoWrite(t, r.root, "src/test/java/com/x/LoginLimitTest.java", "// @spec user-auth#Login\n")
+	wantBlock(t, r.stop("s2", false), `requirement "Login" of spec user-auth is unverified: no test in the reports from src/test/java/com/x/LoginLimitTest.java`)
 }
 
 func TestHookArgs(t *testing.T) {

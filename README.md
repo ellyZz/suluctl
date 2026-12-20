@@ -340,14 +340,15 @@ The spec id is the spec's directory under the spec root (`openspec/specs/user-au
 → `user-auth`); a requirement is a `### Requirement: <name>` heading, matched
 ignoring case and extra spaces.
 
-- **passing** — at least one linked test, and every linked test passed
+- **passing** — at least one linked test, every linked test passed, and every marked file has tests in the reports
 - **failing** — a linked test failed (or is broken)
-- **unverified** — no linked test, or a linked test was skipped
+- **unverified** — no linked test, a linked test was skipped, or a marked file has no test in the reports
 
 A marker that names only a spec gives a status to the spec, not to its
 requirements. A marker naming an unknown spec or requirement is reported with
 its file and line. A marked file whose tests are not in any report is listed
-too, so an unsupported report format is not mistaken for a missing test.
+too, and keeps what it covers from passing: a partial test run proves only part
+of it, and an unsupported report format is not mistaken for a missing test.
 
 | Flag | Default | |
 |---|---|---|

@@ -251,7 +251,8 @@ func sendSpecs(client *api.Client, projectID int64, repo repository) error {
 
 // fetchOverview reads the instance's verdict and puts it in verify's form, so
 // sync and verify print the same summary. What only the repository knows —
-// wrong markers, marked files with no reported tests — comes from local.
+// wrong markers, marked files with no reported tests — comes from local, and
+// such a file keeps an item from passing: the instance never hears of it.
 func fetchOverview(client *api.Client, projectID int64, local verify.Result) (verify.Result, error) {
 	var ov struct {
 		Specs []struct {
@@ -268,14 +269,19 @@ func fetchOverview(client *api.Client, projectID int64, local verify.Result) (ve
 				FailedTests []string
 			}
 		}
-		SpecCounts        verify.Counts
-		RequirementCounts verify.Counts
-		LatestLaunch      *struct{ PassedTests, FailedTests, BrokenTests, SkippedTests, UnknownTests int }
+		LatestLaunch *struct{ PassedTests, FailedTests, BrokenTests, SkippedTests, UnknownTests int }
 	}
 	if err := client.Call(http.MethodGet, fmt.Sprintf("/api/projects/%d/overview", projectID), nil, &ov); err != nil {
 		return verify.Result{}, err
 	}
-	res := verify.Result{SpecCounts: ov.SpecCounts, RequirementCount: ov.RequirementCounts, Tests: local.Tests,
+	missing := map[string][]string{}
+	for _, s := range local.Specs {
+		missing[s.ID] = s.MissingFiles
+		for _, q := range s.Requirements {
+			missing[s.ID+"\x00"+q.Name] = q.MissingFiles
+		}
+	}
+	res := verify.Result{Tests: local.Tests,
 		Markers: local.Markers, MarkerErrors: local.MarkerErrors, UnmatchedFiles: local.UnmatchedFiles}
 	if l := ov.LatestLaunch; l != nil {
 		res.Tests = map[string]int{"passed": l.PassedTests, "failed": l.FailedTests, "broken": l.BrokenTests,
@@ -283,9 +289,14 @@ func fetchOverview(client *api.Client, projectID int64, local verify.Result) (ve
 	}
 	for _, s := range ov.Specs {
 		sr := verify.SpecResult{ID: s.Title, Status: s.Status, Tests: s.Tests, FailedTests: s.FailedTests,
-			SkippedTests: s.SkippedTests, RequirementMarkers: s.RequirementMarkers, Requirements: []verify.Requirement{}}
+			SkippedTests: s.SkippedTests, MissingFiles: missing[s.Title], RequirementMarkers: s.RequirementMarkers, Requirements: []verify.Requirement{}}
+		sr.Status = verify.WithMissing(s.Status, sr.MissingFiles)
+		res.SpecCounts.Add(sr.Status)
 		for _, q := range s.Requirements {
-			sr.Requirements = append(sr.Requirements, verify.Requirement{Name: q.Name, Status: q.Status, Tests: q.Tests, FailedTests: q.FailedTests})
+			files := missing[s.Title+"\x00"+q.Name]
+			r := verify.Requirement{Name: q.Name, Status: verify.WithMissing(q.Status, files), Tests: q.Tests, FailedTests: q.FailedTests, MissingFiles: files}
+			res.RequirementCount.Add(r.Status)
+			sr.Requirements = append(sr.Requirements, r)
 		}
 		res.Specs = append(res.Specs, sr)
 	}

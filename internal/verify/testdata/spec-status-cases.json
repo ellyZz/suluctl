@@ -14,6 +14,7 @@
     { "name": "passed and skipped", "tests": [["passed"], ["skipped"]], "status": "unverified" },
     { "name": "passed and unknown", "tests": [["passed"], ["unknown"]], "status": "unverified" },
     { "name": "skipped and failed", "tests": [["skipped"], ["failed"]], "status": "failing" },
+    { "name": "passed and never run", "tests": [["passed"], []], "status": "unverified" },
     { "name": "failed and never run", "tests": [["failed"], []], "status": "failing" },
     { "name": "every parameter set passed", "tests": [["passed", "passed"]], "status": "passing" },
     { "name": "first parameter set failed", "tests": [["failed", "passed"]], "status": "failing" },

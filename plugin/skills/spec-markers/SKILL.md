@@ -30,9 +30,9 @@ Mark only what the tests really check. Read the scenarios of the requirement fir
 
 | Result | Meaning | What to do |
 |---|---|---|
-| passing | every linked test passed | nothing |
+| passing | every linked test passed, and every marked file was in the reports | nothing |
 | failing | a linked test failed | fix the cause, run the tests, check again |
-| unverified | no linked test ran, or one was skipped | write or run the test if it belongs to your task; otherwise say it is unverified |
+| unverified | no linked test ran, one was skipped, or a marked file was not run | write or run the test if it belongs to your task; otherwise say it is unverified |
 | marker error | the marker names a spec or requirement that does not exist | correct the name; if the requirement was renamed, use the new name |
 | marked but not in any report | the tests did not run, or the report does not say where they live | run them; check that they write a report |
 
