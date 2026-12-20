@@ -1,7 +1,6 @@
 package verify
 
 import (
-	"bufio"
 	"bytes"
 	"encoding/json"
 	"errors"
@@ -143,9 +142,20 @@ func readRuns(file string) ([]Run, error) {
 	return runs, nil
 }
 
-// writeRuns replaces the file in one step, so an interrupted command cannot
-// leave half of it.
 func writeRuns(file string, runs []Run) error {
+	var lines bytes.Buffer
+	enc := json.NewEncoder(&lines)
+	for _, run := range runs {
+		if err := enc.Encode(run); err != nil {
+			return err
+		}
+	}
+	return WriteState(file, lines.Bytes())
+}
+
+// WriteState replaces a file in the .suluctl directory in one step, so an
+// interrupted command cannot leave half of it.
+func WriteState(file string, data []byte) error {
 	dir := filepath.Dir(file)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
@@ -158,17 +168,13 @@ func writeRuns(file string, runs []Run) error {
 			return err
 		}
 	}
-	tmp, err := os.CreateTemp(dir, "history-*.tmp")
+	tmp, err := os.CreateTemp(dir, "write-*.tmp")
 	if err != nil {
 		return err
 	}
 	err = tmp.Chmod(0o644) // CreateTemp makes it private; a CI cache may be read by another user
-	w := bufio.NewWriter(tmp)
-	enc := json.NewEncoder(w)
-	for _, run := range runs {
-		err = errors.Join(err, enc.Encode(run))
-	}
-	if err = errors.Join(err, w.Flush(), tmp.Close()); err == nil {
+	_, werr := tmp.Write(data)
+	if err = errors.Join(err, werr, tmp.Close()); err == nil {
 		err = os.Rename(tmp.Name(), file)
 	}
 	if err != nil {

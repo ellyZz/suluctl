@@ -24,6 +24,7 @@ Usage:
   suluctl up       [--port N] [--data D] [--frontend D] [--new-link]
   suluctl sync     [--dir D] [--project N] [--url U] [--json] [--gate] [--strict]
   suluctl verify   [--dir D] [--specs D] [--results P] [--json] [--html F] [--gate] [--strict]
+  suluctl hook stop    (for coding agents: called by the plugin, not by hand)
   suluctl version
 
 Config (flags override env): SULU_URL, SULU_TOKEN, SULU_PROJECT_ID, SULU_LAUNCH_NAME.
@@ -50,6 +51,8 @@ func run(args []string) int {
 		return cmd.Sync(args[1:], os.Stdout, os.Stderr, version)
 	case "verify":
 		return cmd.Verify(args[1:], os.Stdout, os.Stderr)
+	case "hook":
+		return cmd.Hook(args[1:], os.Stdin, os.Stdout, os.Stderr)
 	case "init":
 		return cmd.Init(args[1:], os.Stdout, os.Stderr, version)
 	case "sync-ids":

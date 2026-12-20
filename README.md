@@ -394,6 +394,58 @@ Limits: two marked files with the same name in different directories can both
 claim a test when the report carries no directory; a class whose name differs
 from its file (common in Kotlin) is not matched.
 
+### Coding agents
+
+An agent can write code and tests and still leave a requirement failing. These
+two pieces keep it honest; both only call `suluctl verify`, with no server,
+account or network.
+
+**Claude Code.** Install `suluctl` first, then the plugin:
+
+```bash
+claude plugin marketplace add ellyZz/suluctl
+claude plugin install suluctl@suluctl
+```
+
+The plugin brings a skill (how to mark tests, how to read the statuses, what not
+to do to make one pass) and a check that runs when the agent is about to finish:
+
+- A failing linked requirement or a wrong marker sends the agent back with the names.
+- Each problem does so once. If it is still there, the agent finishes and you see what is open.
+- Unverified requirements do not hold the agent.
+- It is silent in a repository without specs, and while the agent is only planning.
+
+To adjust it for a repository, commit this to `.claude/settings.json`. `--strict`
+also sends the agent back for unverified requirements; `--specs` and `--results`
+mean the same as for `verify`, relative to the repository root, without spaces in paths:
+
+```json
+{ "env": { "SULUCTL_VERIFY_ARGS": "--strict --results backend/build/test-results" } }
+```
+
+The check does not run tests. It reads the last report, so it is as current as
+that report. On Windows it needs Git Bash.
+
+**Other agents.** Copy this into the repository's `AGENTS.md`, and add your own test
+command if the file does not name it yet:
+
+```markdown
+## Requirements and tests
+
+Requirements live in `openspec/specs/<spec-id>/spec.md` under `### Requirement: <name>`.
+
+- When you write a test for a requirement, add a comment `@spec <spec-id>#<name>` on its own line
+  in the test file, for example `@spec user-auth#Password reset` (spaces are fine, no quotes).
+  It covers every test in that file, so put tests for another requirement in their own file.
+  Mark only what the tests really check.
+- Before you finish, run the tests so that they write a report, then run `suluctl verify --gate`.
+  Exit code 0 means nothing linked is failing. Exit code 1 means a linked requirement is failing or a marker is wrong: fix the cause and repeat.
+  Exit code 2 means there was nothing to verify or the command was misused.
+- Never remove a marker, skip or weaken a test, or edit a report to change a status.
+  If you cannot fix a failure, leave it and name it in your answer.
+- If `suluctl` is not installed, say so instead of guessing the result.
+```
+
 ### `suluctl sync-ids`
 
 After a first real run, auto-created test cases get an ugly id equal to the test's structural
