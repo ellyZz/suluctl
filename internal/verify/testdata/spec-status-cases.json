@@ -1,0 +1,24 @@
+{
+  "note": "The status rule of suluctl and of the Sulu server. Both repositories keep an identical copy of this file and test against it: change both copies together. Each case is one requirement; each inner list is one linked test with one result per parameter set, and an empty list is a linked test that never ran.",
+  "cases": [
+    { "name": "no link", "tests": [], "status": "unverified" },
+    { "name": "passed", "tests": [["passed"]], "status": "passing" },
+    { "name": "failed", "tests": [["failed"]], "status": "failing" },
+    { "name": "broken", "tests": [["broken"]], "status": "failing" },
+    { "name": "skipped", "tests": [["skipped"]], "status": "unverified" },
+    { "name": "unknown", "tests": [["unknown"]], "status": "unverified" },
+    { "name": "never run", "tests": [[]], "status": "unverified" },
+    { "name": "all passed", "tests": [["passed"], ["passed"]], "status": "passing" },
+    { "name": "passed and failed", "tests": [["passed"], ["failed"]], "status": "failing" },
+    { "name": "passed and broken", "tests": [["passed"], ["broken"]], "status": "failing" },
+    { "name": "passed and skipped", "tests": [["passed"], ["skipped"]], "status": "unverified" },
+    { "name": "passed and unknown", "tests": [["passed"], ["unknown"]], "status": "unverified" },
+    { "name": "skipped and failed", "tests": [["skipped"], ["failed"]], "status": "failing" },
+    { "name": "failed and never run", "tests": [["failed"], []], "status": "failing" },
+    { "name": "every parameter set passed", "tests": [["passed", "passed"]], "status": "passing" },
+    { "name": "first parameter set failed", "tests": [["failed", "passed"]], "status": "failing" },
+    { "name": "last parameter set failed", "tests": [["passed", "failed"]], "status": "failing" },
+    { "name": "one parameter set skipped", "tests": [["skipped", "passed"]], "status": "unverified" },
+    { "name": "parameter sets skipped and broken", "tests": [["skipped", "broken", "passed"]], "status": "failing" }
+  ]
+}
