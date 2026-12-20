@@ -53,7 +53,12 @@ async function ensureBinary() {
   const staging = fs.mkdtempSync(path.join(os.tmpdir(), 'suluctl-'));
   const file = path.join(staging, archive);
   fs.writeFileSync(file, data);
-  const unpacked = spawnSync('tar', ['-xf', file, '-C', staging], { stdio: 'inherit' });
+  // On Windows a bare name is looked up in the current directory first, and the
+  // current directory is whatever repository the user is in: name tar by its full path.
+  const tar = process.platform === 'win32'
+    ? path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe')
+    : 'tar';
+  const unpacked = spawnSync(tar, ['-xf', file, '-C', staging], { stdio: 'inherit', cwd: staging });
   if (unpacked.status !== 0) fail(`cannot unpack ${archive}: is "tar" installed?`);
   fs.mkdirSync(dir, { recursive: true });
   const fresh = path.join(staging, path.basename(binary));
