@@ -103,6 +103,27 @@ func TestSyncSendsEverythingAndReportsTheInstancesVerdict(t *testing.T) {
 	}
 }
 
+// The instance only hears of tests that ran, so sync has to add the marked file that did not.
+func TestSyncMarkedFileThatDidNotRun(t *testing.T) {
+	srv := localInstance(t)
+	repo := verifyRepo(t, map[string]string{
+		"openspec/specs/user-auth/spec.md":        authSpec,
+		"src/test/java/com/x/AuthTest.java":       authTest,
+		"src/test/java/com/x/LoginLimitTest.java": authTest,
+		"build/test-results/test/TEST-a.xml":      junitPass,
+	})
+	code, out, _ := runSync(t, srv, repo, "--strict")
+	if code != 1 {
+		t.Errorf("strict gate: exit %d", code)
+	}
+	for _, want := range []string{"Specs:        0 passing, 0 failing, 1 unverified", "Requirements: 0 passing, 0 failing, 2 unverified",
+		"user-auth: marked files with no test in the reports:\n    src/test/java/com/x/LoginLimitTest.java"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("stdout missing %q:\n%s", want, out)
+		}
+	}
+}
+
 func TestSyncGateAndJSON(t *testing.T) {
 	srv := localInstance(t)
 	repo := verifyRepo(t, map[string]string{

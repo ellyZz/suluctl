@@ -116,8 +116,9 @@ details ul { font-size: .92rem; }
   {{if and .Tests (not .RequirementMarkers)}}<p class="quiet">The markers name only the spec. Add <code>#&lt;requirement&gt;</code> to a marker to give a requirement its own status.</p>{{end}}
   {{with .FailedTests}}<p>Failed tests</p><ul>{{range .}}<li>{{.}}</li>{{end}}</ul>{{end}}
   {{with .SkippedTests}}<p>Skipped tests, which prove nothing</p><ul>{{range .}}<li>{{.}}</li>{{end}}</ul>{{end}}
+  {{with .MissingFiles}}<p>Marked files with no test in the reports</p><ul>{{range .}}<li>{{.}}</li>{{end}}</ul>{{end}}
   {{if .Requirements}}<table>{{range .Requirements}}
-    <tr><td class="state {{.Status}}">{{.Status}}</td><td>{{.Name}}{{range .FailedTests}}<br><span class="quiet">{{.}} failed</span>{{end}}{{range .SkippedTests}}<br><span class="quiet">{{.}} skipped</span>{{end}}</td></tr>{{end}}
+    <tr><td class="state {{.Status}}">{{.Status}}</td><td>{{.Name}}{{range .FailedTests}}<br><span class="quiet">{{.}} failed</span>{{end}}{{range .SkippedTests}}<br><span class="quiet">{{.}} skipped</span>{{end}}{{range .MissingFiles}}<br><span class="quiet">no test from {{.}} in the reports</span>{{end}}</td></tr>{{end}}
   </table>{{else}}<p class="quiet">This spec has no requirements.</p>{{end}}
   </div>
 </details>

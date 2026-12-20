@@ -40,6 +40,8 @@ type Requirement struct {
 	FailedTests []string `json:"failedTests,omitempty"`
 	// SkippedTests explains an unverified item that does have tests.
 	SkippedTests []string `json:"skippedTests,omitempty"`
+	// MissingFiles are marked test files with no test in the reports.
+	MissingFiles []string `json:"missingFiles,omitempty"`
 }
 
 type SpecResult struct {
@@ -48,6 +50,7 @@ type SpecResult struct {
 	Tests        int      `json:"tests"`
 	FailedTests  []string `json:"failedTests,omitempty"`
 	SkippedTests []string `json:"skippedTests,omitempty"`
+	MissingFiles []string `json:"missingFiles,omitempty"`
 	// RequirementMarkers is false when every marker names only the spec: its
 	// requirements then carry no evidence of their own.
 	RequirementMarkers bool          `json:"requirementMarkers"`
@@ -127,6 +130,15 @@ func StatusOf(tests []Test) (status string, failed, skipped []string) {
 	return Unverified, nil, skipped
 }
 
+// WithMissing is the status once marked files without a reported test count: a
+// test that did not run proves nothing, so what passed is only part of the evidence.
+func WithMissing(status string, missingFiles []string) string {
+	if status == Passing && len(missingFiles) > 0 {
+		return Unverified
+	}
+	return status
+}
+
 // Link is what one or more markers establish: these tests are evidence for
 // this spec, or for one requirement of it.
 type Link struct {
@@ -140,12 +152,13 @@ type Link struct {
 type linked struct {
 	spec      map[string][]Test
 	req       map[string]map[string][]Test
+	missing   map[string][]string // spec id, or spec id + "\x00" + requirement → marked files with no reported test
 	errors    []string
 	unmatched []string
 }
 
 func link(specs []Spec, markers []Marker, tests []Test) linked {
-	out := linked{spec: map[string][]Test{}, req: map[string]map[string][]Test{}}
+	out := linked{spec: map[string][]Test{}, req: map[string]map[string][]Test{}, missing: map[string][]string{}}
 
 	// Which marked files does each test come from? The closest path match wins.
 	// shortcut: matching is by name, so two files with the same base name in
@@ -188,6 +201,11 @@ func link(specs []Spec, markers []Marker, tests []Test) linked {
 			known[s.ID][normalize(r)] = r
 		}
 	}
+	noteMissing := func(key, file string) {
+		if len(byFile[file]) == 0 {
+			out.missing[key] = append(out.missing[key], file)
+		}
+	}
 	seen := map[string]bool{} // a file's tests count once per spec and per requirement
 	for _, m := range markers {
 		reqs, ok := known[m.Spec]
@@ -198,6 +216,7 @@ func link(specs []Spec, markers []Marker, tests []Test) linked {
 		if key := m.Spec + "\x00" + m.File; !seen[key] {
 			seen[key] = true
 			out.spec[m.Spec] = append(out.spec[m.Spec], byFile[m.File]...)
+			noteMissing(m.Spec, m.File)
 		}
 		if m.Requirement == "" {
 			continue
@@ -213,6 +232,7 @@ func link(specs []Spec, markers []Marker, tests []Test) linked {
 		if key := m.Spec + "\x00" + name + "\x00" + m.File; !seen[key] {
 			seen[key] = true
 			out.req[m.Spec][name] = append(out.req[m.Spec][name], byFile[m.File]...)
+			noteMissing(m.Spec+"\x00"+name, m.File)
 		}
 	}
 	return out
@@ -253,10 +273,14 @@ func Compute(specs []Spec, markers []Marker, tests []Test) Result {
 	for _, s := range specs {
 		sr := SpecResult{ID: s.ID, Tests: len(l.spec[s.ID]), RequirementMarkers: len(l.req[s.ID]) > 0, Requirements: []Requirement{}}
 		sr.Status, sr.FailedTests, sr.SkippedTests = StatusOf(l.spec[s.ID])
+		sr.MissingFiles = l.missing[s.ID]
+		sr.Status = WithMissing(sr.Status, sr.MissingFiles)
 		res.SpecCounts.Add(sr.Status)
 		for _, name := range s.Requirements {
 			r := Requirement{Name: name, Tests: len(l.req[s.ID][name])}
 			r.Status, r.FailedTests, r.SkippedTests = StatusOf(l.req[s.ID][name])
+			r.MissingFiles = l.missing[s.ID+"\x00"+name]
+			r.Status = WithMissing(r.Status, r.MissingFiles)
 			res.RequirementCount.Add(r.Status)
 			sr.Requirements = append(sr.Requirements, r)
 		}
@@ -303,6 +327,9 @@ func (r Result) Print(w io.Writer) {
 	for _, s := range r.Specs {
 		if s.Status == Unverified && len(s.SkippedTests) > 0 {
 			fmt.Fprintf(w, "  %s: %d of %d linked tests skipped — a skipped test proves nothing:\n    %s\n", s.ID, len(s.SkippedTests), s.Tests, strings.Join(s.SkippedTests, "\n    "))
+		}
+		if s.Status == Unverified && s.Tests > 0 && len(s.MissingFiles) > 0 {
+			fmt.Fprintf(w, "  %s: marked files with no test in the reports:\n    %s\n", s.ID, strings.Join(s.MissingFiles, "\n    "))
 		}
 	}
 	for _, s := range r.Specs {

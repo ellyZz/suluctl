@@ -168,14 +168,14 @@ func TestCompute(t *testing.T) {
 	}
 	want := map[string]string{
 		"user-auth": Failing, "user-auth#Login": Unverified, "user-auth#Password reset": Failing,
-		"tags": Passing, "tags#Create": Passing,
+		"tags": Unverified, "tags#Create": Passing, // test_gone.py names tags and did not run
 		"billing": Unverified, "billing#Invoice": Unverified,
 		"search": Unverified, "search#Query": Unverified, // a skipped test proves nothing
 	}
 	if !reflect.DeepEqual(status, want) {
 		t.Errorf("statuses: got %v", status)
 	}
-	if res.SpecCounts != (Counts{Passing: 1, Failing: 1, Unverified: 2}) || res.RequirementCount != (Counts{Passing: 1, Failing: 1, Unverified: 3}) {
+	if res.SpecCounts != (Counts{Failing: 1, Unverified: 3}) || res.RequirementCount != (Counts{Passing: 1, Failing: 1, Unverified: 3}) {
 		t.Errorf("counts: specs %+v requirements %+v", res.SpecCounts, res.RequirementCount)
 	}
 	for _, s := range res.Specs {

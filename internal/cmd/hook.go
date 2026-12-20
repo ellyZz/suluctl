@@ -179,7 +179,7 @@ func problems(res verify.Result, strict bool) []problem {
 					named[t] = true
 				}
 			case strict && r.Status == verify.Unverified:
-				out = append(out, problem{s.ID + "#" + r.Name, fmt.Sprintf("requirement %q of spec %s is unverified: %s", r.Name, s.ID, why(r.SkippedTests))})
+				out = append(out, problem{s.ID + "#" + r.Name, fmt.Sprintf("requirement %q of spec %s is unverified: %s", r.Name, s.ID, why(r.SkippedTests, r.MissingFiles))})
 			}
 		}
 		rest := slices.DeleteFunc(slices.Clone(s.FailedTests), func(t string) bool { return named[t] })
@@ -187,7 +187,7 @@ func problems(res verify.Result, strict bool) []problem {
 		case len(rest) > 0:
 			out = append(out, problem{s.ID, fmt.Sprintf("spec %s is failing: %s", s.ID, strings.Join(rest, ", "))})
 		case strict && s.Status == verify.Unverified:
-			out = append(out, problem{s.ID, fmt.Sprintf("spec %s is unverified: %s", s.ID, why(s.SkippedTests))})
+			out = append(out, problem{s.ID, fmt.Sprintf("spec %s is unverified: %s", s.ID, why(s.SkippedTests, s.MissingFiles))})
 		}
 	}
 	for _, e := range res.MarkerErrors {
@@ -197,11 +197,18 @@ func problems(res verify.Result, strict bool) []problem {
 	return out
 }
 
-func why(skipped []string) string {
-	if len(skipped) == 0 {
+func why(skipped, missingFiles []string) string {
+	var reasons []string
+	if len(skipped) > 0 {
+		reasons = append(reasons, "skipped "+strings.Join(skipped, ", "))
+	}
+	if len(missingFiles) > 0 {
+		reasons = append(reasons, "no test in the reports from "+strings.Join(missingFiles, ", "))
+	}
+	if len(reasons) == 0 {
 		return "no linked test in the reports"
 	}
-	return "skipped " + strings.Join(skipped, ", ")
+	return strings.Join(reasons, "; ")
 }
 
 // readSessions returns what it can: this file only decides whether an agent is
