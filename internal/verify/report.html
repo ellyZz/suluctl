@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+<title>{{headline .Result}} - {{.Repo}}</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --page: #fff; --ink: #17233a; --quiet: #586479; --line: #d5dbe5;
+  --pass: #1c7c54; --fail: #c22f3d; --open: #8d98aa;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --page: #131c2d; --ink: #e6ebf4; --quiet: #9daabf; --line: #314058; --pass: #52bd8c; --fail: #f2707b; --open: #76849b; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 16px/1.5 "Avenir Next", "Segoe UI", system-ui, sans-serif; }
+main { max-width: 54rem; margin: 0 auto; padding: 3rem 1.5rem 5rem; }
+h1 { margin: 0; max-width: 22ch; font-size: clamp(1.9rem, 5vw, 2.9rem); line-height: 1.12; font-weight: 600; letter-spacing: -.02em; text-wrap: balance; }
+h2 { margin: 3rem 0 .75rem; font-size: 1.2rem; font-weight: 600; }
+p { margin: .5rem 0; max-width: 70ch; }
+ul { margin: .25rem 0; padding-left: 1.2rem; }
+li, details td, summary, p { overflow-wrap: anywhere; }
+a { color: inherit; }
+:focus-visible { outline: 3px solid var(--open); outline-offset: 2px; }
+.quiet { color: var(--quiet); }
+.passing { color: var(--pass); }
+.failing { color: var(--fail); }
+.unverified { color: var(--quiet); }
+
+/* One cell per requirement. Unverified is hatched, so the map reads without colour. */
+.map { display: flex; flex-wrap: wrap; gap: .6rem 1rem; margin: 2rem 0 1rem; }
+.map a { display: flex; flex-wrap: wrap; gap: 3px; padding: 3px 0; }
+.cell { width: 20px; height: 28px; border-radius: 3px; border: 2px solid currentColor; }
+.dense { gap: .2rem .6rem; }
+.dense a { gap: 2px; padding: 1px 0; }
+.dense .cell { width: 9px; height: 12px; border-width: 1px; border-radius: 2px; }
+.cell.passing { background: currentColor; }
+.cell.failing { background: linear-gradient(45deg, transparent 44%, var(--page) 44% 56%, transparent 56%), linear-gradient(-45deg, transparent 44%, var(--page) 44% 56%, transparent 56%), currentColor; }
+.cell.unverified { color: var(--open); background: repeating-linear-gradient(135deg, currentColor 0 1px, transparent 1px 5px); }
+
+table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+th, td { padding: .35rem 1rem .35rem 0; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); }
+th { font-weight: 500; color: var(--quiet); }
+.scroll { overflow-x: auto; }
+td.state { width: 7rem; }
+
+details { border-bottom: 1px solid var(--line); }
+summary { padding: .7rem 0; cursor: pointer; }
+summary b { font-weight: 600; margin-right: .5rem; }
+details > div { padding: 0 0 1.2rem 1.1rem; }
+details td, details tr:last-child td { border: 0; }
+details ul { font-size: .92rem; }
+@media print { details > div { display: block; } }
+</style>
+</head>
+<body>
+<main>
+<header>
+  <h1>{{headline .Result}}</h1>
+  <p class="quiet">{{.Repo}}, checked {{when .Now}}</p>
+</header>
+
+{{if .Specs}}
+<nav class="map{{if gt (total .RequirementCount) 150}} dense{{end}}" aria-label="Requirements by spec">
+{{- range $i, $s := .Specs}}{{if .Requirements}}
+  <a href="#spec-{{$i}}" aria-label="{{.ID}}: {{.Status}}" title="{{.ID}}">{{range .Requirements}}<span class="cell {{.Status}}" title="{{$s.ID}}#{{.Name}}: {{.Status}}"></span>{{end}}</a>
+{{- end}}{{end}}
+</nav>
+{{end}}
+
+<div class="scroll"><table>
+  <tr><th></th><th>Passing</th><th>Failing</th><th>Unverified</th></tr>
+  <tr><td>Requirements</td><td>{{.RequirementCount.Passing}}</td><td>{{.RequirementCount.Failing}}</td><td>{{.RequirementCount.Unverified}}</td></tr>
+  <tr><td>Specs</td><td>{{.SpecCounts.Passing}}</td><td>{{.SpecCounts.Failing}}</td><td>{{.SpecCounts.Unverified}}</td></tr>
+</table></div>
+<p class="quiet">Tests in the reports: {{index .Tests "passed"}} passed, {{failed .Tests}} failed, {{skipped .Tests}} skipped.</p>
+
+{{if .Specs}}
+{{if eq .Markers 0}}
+<h2>No test is linked to a spec yet</h2>
+<p>Add a comment to a test file: <code>@spec &lt;spec-id&gt;</code> links its tests to a spec, <code>@spec &lt;spec-id&gt;#&lt;requirement&gt;</code> to one requirement.</p>
+{{end}}
+
+{{with .History}}
+<h2>Since the previous run</h2>
+{{if .Problem}}<p class="failing">{{.Problem}}</p>{{end}}
+{{if not .PreviousRun}}<p>No earlier run to compare with.</p>
+{{else if not .Changed}}<p>Nothing changed since {{when .PreviousRun}}.</p>
+{{else}}<p class="quiet">Compared with {{when .PreviousRun}}.</p>
+{{with .BecameFailing}}<p class="failing">Now failing</p><ul>{{range .}}<li>{{.}}</li>{{end}}</ul>{{end}}
+{{with .BecamePassing}}<p class="passing">Now passing</p><ul>{{range .}}<li>{{.}}</li>{{end}}</ul>{{end}}
+{{with .NoLongerVerified}}<p>No longer verified</p><ul>{{range .}}<li>{{.}}</li>{{end}}</ul>{{end}}
+{{end}}
+{{end}}
+{{end}}
+
+{{with .MarkerErrors}}
+<h2>Markers that point nowhere</h2>
+<ul>{{range .}}<li>{{.}}</li>{{end}}</ul>
+{{end}}
+
+{{with .UnmatchedFiles}}
+<h2>Marked files missing from the reports</h2>
+<p>Their tests did not run, or the report does not say where a test lives.</p>
+<ul>{{range .}}<li>{{.}}</li>{{end}}</ul>
+{{end}}
+
+{{if .Specs}}
+<h2>Specs</h2>
+{{range $i, $s := .Specs}}
+<details id="spec-{{$i}}"{{if eq .Status "failing"}} open{{end}}>
+  <summary><b>{{.ID}}</b> <span class="{{.Status}}">{{.Status}}</span> <span class="quiet">with {{plural .Tests "linked test"}}</span></summary>
+  <div>
+  {{if and .Tests (not .RequirementMarkers)}}<p class="quiet">The markers name only the spec. Add <code>#&lt;requirement&gt;</code> to a marker to give a requirement its own status.</p>{{end}}
+  {{with .FailedTests}}<p>Failed tests</p><ul>{{range .}}<li>{{.}}</li>{{end}}</ul>{{end}}
+  {{with .SkippedTests}}<p>Skipped tests, which prove nothing</p><ul>{{range .}}<li>{{.}}</li>{{end}}</ul>{{end}}
+  {{if .Requirements}}<table>{{range .Requirements}}
+    <tr><td class="state {{.Status}}">{{.Status}}</td><td>{{.Name}}{{range .FailedTests}}<br><span class="quiet">{{.}} failed</span>{{end}}{{range .SkippedTests}}<br><span class="quiet">{{.}} skipped</span>{{end}}</td></tr>{{end}}
+  </table>{{else}}<p class="quiet">This spec has no requirements.</p>{{end}}
+  </div>
+</details>
+{{end}}
+
+{{if gt (len .History.Runs) 1}}
+<h2>Runs</h2>
+<div class="scroll"><table>
+  <tr><th>Time</th><th>Requirements passing</th><th>Failing</th><th>Unverified</th></tr>
+  {{range newest .History.Runs}}<tr><td>{{when .Time}}</td><td>{{.Requirements.Passing}}</td><td>{{.Requirements.Failing}}</td><td>{{.Requirements.Unverified}}</td></tr>
+  {{end}}
+</table></div>
+{{end}}
+<p class="quiet" style="margin-top:3rem">Passing means that every linked test passed. It does not say how good those tests are.</p>
+{{end}}
+</main>
+</body>
+</html>

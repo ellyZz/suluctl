@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -9,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/ellyZz/suluctl/internal/scan"
 	"github.com/ellyZz/suluctl/internal/verify"
@@ -24,7 +26,7 @@ var defaultResults = []string{
 // the repository alone, with no Sulu instance. Exit code: 0 = computed,
 // 1 = gate failed, 2 = usage error or nothing to verify.
 func Verify(args []string, out, errW io.Writer) int {
-	var dir, specsDir string
+	var dir, specsDir, htmlFile string
 	var results stringList
 	var asJSON, gate, strict bool
 
@@ -34,6 +36,7 @@ func Verify(args []string, out, errW io.Writer) int {
 	fs.StringVar(&specsDir, "specs", "", "spec directory (default <dir>/openspec/specs)")
 	fs.Var(&results, "results", "test report directory, file, or glob (repeatable; default: conventional locations under <dir>)")
 	fs.BoolVar(&asJSON, "json", false, "print the summary as JSON")
+	fs.StringVar(&htmlFile, "html", "", "also write the summary to this file as one self-contained page")
 	fs.BoolVar(&gate, "gate", false, "exit 1 when a spec or requirement is failing or a marker is wrong")
 	fs.BoolVar(&strict, "strict", false, "like --gate, and also exit 1 when anything is unverified")
 	if err := fs.Parse(args); err != nil {
@@ -50,15 +53,36 @@ func Verify(args []string, out, errW io.Writer) int {
 
 	// Diagnostics go to stderr so --json leaves stdout a single document.
 	repo.describe(errW)
+	now := time.Now()
+	var history verify.History
+	if len(res.Specs) > 0 { // without specs there is no status to compare
+		history = verify.Record(dir, now, repo.newestReport(), res)
+	}
+	if history.Problem != "" {
+		fmt.Fprintln(errW, "history:", history.Problem)
+	}
+	if htmlFile != "" {
+		if err := writeHTML(htmlFile, dir, now, res, history); err != nil {
+			fmt.Fprintln(errW, "html:", err)
+			return 2
+		}
+		fmt.Fprintln(errW, "html:", htmlFile)
+	}
 	if asJSON {
 		enc := json.NewEncoder(out)
 		enc.SetIndent("", "  ")
-		if err := enc.Encode(res); err != nil {
+		if err := enc.Encode(struct {
+			verify.Result
+			History verify.History `json:"history"`
+		}{res, history}); err != nil {
 			fmt.Fprintln(errW, err)
 			return 2
 		}
 	} else {
 		res.Print(out)
+		if len(res.Specs) > 0 {
+			history.Print(out)
+		}
 	}
 	if (gate || strict) && res.Failed(strict) {
 		return 1
@@ -74,6 +98,28 @@ type repository struct {
 	used          []string         // report locations that existed
 	tests         []verify.Test
 	markers       []verify.Marker
+}
+
+func (r repository) newestReport() time.Time {
+	var newest time.Time
+	for _, f := range r.files {
+		if f.ModTime.After(newest) {
+			newest = f.ModTime
+		}
+	}
+	return newest
+}
+
+func writeHTML(file, dir string, now time.Time, res verify.Result, history verify.History) error {
+	abs, err := filepath.Abs(dir)
+	if err != nil {
+		return err
+	}
+	var page bytes.Buffer
+	if err := verify.WriteHTML(&page, filepath.Base(abs), now, res, history); err != nil {
+		return err
+	}
+	return os.WriteFile(file, page.Bytes(), 0o644)
 }
 
 func (r repository) describe(w io.Writer) {

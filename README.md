@@ -1,6 +1,23 @@
 # suluctl
 
-**suluctl** is a single static binary that streams allure-results and JUnit XML reports into [Sulu TMS](https://aisulu.dev). No per-framework adapter is needed — the server detects and parses every file format automatically. Drop it into any CI pipeline and results appear in Sulu in seconds.
+**Which of your requirements are proven by passing tests?** `suluctl verify` answers from the repository alone: no server, no account, no network.
+
+```bash
+suluctl verify                      # what is passing, failing, unverified, and what changed since the last run
+suluctl verify --html report.html   # the same as one page you can open or attach to a CI job
+suluctl verify --gate               # exit 1 when a requirement is failing
+```
+
+It reads your spec documents (`openspec/specs`), your test reports (JUnit XML or
+allure-results) and a comment that links a test file to a requirement:
+
+```java
+// @spec user-auth#Password reset
+```
+
+More in [`suluctl verify`](#suluctl-verify).
+
+The same binary also streams allure-results and JUnit XML reports into [Sulu TMS](https://aisulu.dev). No per-framework adapter is needed — the server detects and parses every file format automatically. Drop it into any CI pipeline and results appear in Sulu in seconds.
 
 ## Install
 
@@ -20,7 +37,7 @@ docker run --rm -v "$PWD:/work" -w /work \
   ghcr.io/ellyzz/suluctl:latest upload --results ./allure-results
 ```
 
-## Quickstart
+## Quickstart: send results to Sulu
 
 ```bash
 export SULU_URL=https://sulu.example.com
@@ -295,8 +312,8 @@ Exit codes: `0` synced, `1` a gate failed or the instance rejected a request,
 `2` bad usage or nothing to sync, `3` the instance is unreachable or refuses
 the credential.
 
-`sync` and `verify` apply one rule and print the same summary; `verify` needs
-no instance, `sync` leaves the history and the pages behind. At most 100 spec
+`sync` and `verify` apply one rule and print the same summary. `verify` needs no
+instance and also compares with its previous run; `sync` keeps results on the server. At most 100 spec
 documents are sent per sync.
 
 ### `suluctl verify`
@@ -309,6 +326,7 @@ suluctl verify                 # specs in openspec/specs, reports in the usual p
 suluctl verify --gate          # exit 1 if anything is failing or a marker is wrong
 suluctl verify --strict        # ...and also if anything is unverified
 suluctl verify --json          # one JSON document on stdout, for an agent or CI
+suluctl verify --html report.html   # also write the summary as one HTML page
 ```
 
 Link a test file to a spec with a comment anywhere in the file:
@@ -336,13 +354,29 @@ too, so an unsupported report format is not mistaken for a missing test.
 | `--dir` | `.` | repository root; test files under it are scanned for markers |
 | `--specs` | `<dir>/openspec/specs` | spec directory |
 | `--results` | see below | report directory, file, or glob; repeatable |
+| `--html` | | also write the summary to this file; works with every other flag |
+
+**HTML report.** One file with no scripts and nothing to load, so it opens from
+disk and from a CI artifact. It shows the same counts, names and statuses as the
+text output, plus the recent runs.
+
+**What changed.** Each run is added to `.suluctl/history.jsonl` under `--dir`, and
+the output lists what is now failing, now passing, or no longer verified (its
+evidence is gone: the test was skipped, not run, or its marker was removed).
+With `--json` this is the `history` field.
+
+- Running the command again on the same reports is not a new run: you get the same answer again.
+- The last 50 runs are kept. The directory ignores itself in git, so nothing is committed.
+- If the file is damaged it is moved to `.suluctl/history.damaged.jsonl` and a new history starts.
+  A history that cannot be read or written is reported on stderr and never changes the exit code.
+- A CI job starts from a clean checkout, so it has no earlier run unless you cache `.suluctl`.
 
 Without `--results`, these locations under `--dir` are read if they exist:
 `allure-results`, `build/allure-results`, `target/allure-results`,
 `build/test-results`, `target/surefire-reports`, `test-results`, `junit.xml`.
 Reports are JUnit XML (`*.xml`) and allure-results (`*-result.json`).
 
-Exit codes: `0` computed, `1` a gate failed, `2` bad usage or nothing to verify.
+Exit codes: `0` computed, `1` a gate failed, `2` bad usage, nothing to verify, or the `--html` file could not be written.
 
 A test is tied to a marked file by name: the file's path is compared with the
 class, module or file name the report gives for the test. Checked on real
