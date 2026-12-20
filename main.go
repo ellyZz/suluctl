@@ -14,7 +14,7 @@ var (
 	date    = "unknown"
 )
 
-const usage = `suluctl — stream test reports into Sulu TMS
+const usage = `suluctl — which requirements are proven by passing tests, and test reports into Sulu TMS
 
 Usage:
   suluctl init     [--framework X] [--package P] [--dry-run] [--force]
@@ -23,7 +23,7 @@ Usage:
   suluctl watch    --results <dir> [flags] -- <test command...>
   suluctl up       [--port N] [--data D] [--frontend D] [--new-link]
   suluctl sync     [--dir D] [--project N] [--url U] [--json] [--gate] [--strict]
-  suluctl verify   [--dir D] [--specs D] [--results P] [--json] [--gate] [--strict]
+  suluctl verify   [--dir D] [--specs D] [--results P] [--json] [--html F] [--gate] [--strict]
   suluctl version
 
 Config (flags override env): SULU_URL, SULU_TOKEN, SULU_PROJECT_ID, SULU_LAUNCH_NAME.
