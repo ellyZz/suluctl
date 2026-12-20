@@ -1,0 +1,12 @@
+{
+  "name": "suluctl",
+  "description": "The coding-agent plugin of suluctl",
+  "owner": { "name": "ellyZz" },
+  "plugins": [
+    {
+      "name": "suluctl",
+      "source": "./plugin",
+      "description": "Keeps requirements and tests connected while a coding agent works"
+    }
+  ]
+}

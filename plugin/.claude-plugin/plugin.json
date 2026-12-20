@@ -1,0 +1,9 @@
+{
+  "name": "suluctl",
+  "description": "Keeps requirements and tests connected while a coding agent works: teaches it to mark tests with @spec and checks the result before it finishes",
+  "author": { "name": "ellyZz" },
+  "homepage": "https://github.com/ellyZz/suluctl#coding-agents",
+  "repository": "https://github.com/ellyZz/suluctl",
+  "license": "Apache-2.0",
+  "keywords": ["openspec", "requirements", "testing", "verification"]
+}
