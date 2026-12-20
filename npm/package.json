@@ -1,0 +1,41 @@
+{
+  "name": "suluctl",
+  "version": "0.5.0",
+  "description": "Which of your requirements are proven by passing tests: verify specs against test reports, locally or with a Sulu instance",
+  "bin": {
+    "suluctl": "bin/suluctl.js"
+  },
+  "files": [
+    "bin/suluctl.js",
+    "checksums.json",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "os": [
+    "darwin",
+    "linux",
+    "win32"
+  ],
+  "cpu": [
+    "x64",
+    "arm64"
+  ],
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ellyZz/suluctl.git",
+    "directory": "npm"
+  },
+  "homepage": "https://github.com/ellyZz/suluctl#readme",
+  "keywords": [
+    "testing",
+    "specs",
+    "spec-driven",
+    "openspec",
+    "test-reports",
+    "junit",
+    "allure"
+  ]
+}
