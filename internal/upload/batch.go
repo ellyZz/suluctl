@@ -1,6 +1,11 @@
 package upload
 
-import "github.com/ellyZz/suluctl/internal/scan"
+import (
+	"path/filepath"
+	"strings"
+
+	"github.com/ellyZz/suluctl/internal/scan"
+)
 
 const (
 	MaxBatchFiles = 100
@@ -13,7 +18,8 @@ const (
 )
 
 // Batches splits files into upload requests of ≤MaxBatchFiles and ≤MaxBatchBytes;
-// any file larger than SoloFileBytes rides alone in its own batch.
+// any file larger than SoloFileBytes rides alone in its own batch, and so does a
+// ZIP: the server answers with a row per entry, which only then has a clear origin.
 func Batches(files []scan.FileState) [][]scan.FileState {
 	var out [][]scan.FileState
 	var cur []scan.FileState
@@ -25,7 +31,7 @@ func Batches(files []scan.FileState) [][]scan.FileState {
 		}
 	}
 	for _, f := range files {
-		if f.Size > SoloFileBytes {
+		if f.Size > SoloFileBytes || strings.EqualFold(filepath.Ext(f.Path), ".zip") {
 			flush()
 			out = append(out, []scan.FileState{f})
 			continue
