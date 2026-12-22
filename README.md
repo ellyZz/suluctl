@@ -108,6 +108,9 @@ extra work. **xUnit** is planned. (Details: [Per-test logs](#per-test-logs-init)
 | `SULU_PROJECT_ID` | `--project` | yes | Numeric project ID to upload results into |
 | `SULU_LAUNCH_NAME` | `--launch-name` | no | Launch name; server assigns a default when omitted |
 | `SULU_LAUNCH_UUID` | `--launch-uuid` | no | Upload into an existing launch by its `clientUuid` (a plain UUID). **Set automatically by Sulu Jobs** (the dispatched workflow receives `SULU_LAUNCH_UUID`); leave unset for normal runs to create a fresh launch. See [Sulu Jobs](#sulu-jobs). |
+| `SULU_RUN_KEY` | `--run-key` | no | Key of the CI run, see [CI runs](#ci-runs) |
+| `SULU_SUITE` | `--suite` | no | Suite name: every suite of a CI run gets its own launch |
+| `SULU_VARIANT` | `--variant` | no | What sets this job's tests apart from the same tests in another job, e.g. a browser |
 | — | `--env` | no | Environment label attached to the launch |
 | — | `--tag` | no | Tag name (repeatable, e.g. `--tag smoke --tag nightly`) |
 | — | `--env-var K=V` | no | Custom environment variable recorded on the launch (repeatable) |
@@ -118,44 +121,106 @@ extra work. **xUnit** is planned. (Details: [Per-test logs](#per-test-logs-init)
 
 | Command | Code | Meaning |
 |---|---|---|
-| `upload` | `0` | Success — all files processed (individual `FAILED` rows in the summary are non-fatal) |
-| `upload` | `1` | Total failure — config error, auth failure (401/403), quota exceeded (402), conflict (409), or exhausted retries. An oversize solo file (>50 MB) fails per-file, not at exit-code level. |
+| `upload` | `0` | Every file was accepted, and at least one of them is a test report. Ignored and duplicate files are fine. |
+| `upload` | `1` | A file failed, no test report was found, or the upload broke off: auth failure (401/403), quota exceeded (402), conflict (409), or exhausted retries. The other files are still imported, and the summary names each failed file with the reason. |
 | `upload` | `2` | Usage error (bad flags / missing required config) |
-| `watch` | the wrapped command's exit code | Always relays the test command's exit code: `127` if the command cannot be started, `130` if killed by a signal. If Sulu is unreachable, `watch` degrades to a transparent wrapper and still returns the test command's exit code. |
+| `watch` | the wrapped command's exit code | Always relays the test command's exit code: `127` if the command cannot be started, `130` if killed by a signal. Import problems are printed but do not change it. If Sulu is unreachable, `watch` degrades to a transparent wrapper and still returns the test command's exit code. |
 
-## CI examples
+## CI runs
+
+All jobs of one CI run upload into **one launch**, and a re-run continues it. In
+GitHub Actions and GitLab CI this needs no settings: `suluctl` takes the run,
+branch, commit and pull request from the variables of the CI system.
+
+- **Parallel jobs** each run `suluctl`; the launch ends when the last one is done.
+- **Several suites** in one run, such as API and UI tests: `--suite api` and
+  `--suite ui` give each its own launch.
+- **The same tests in several jobs**, such as two browsers: `--variant chrome`
+  and `--variant firefox` keep their results apart.
+- **Outside CI**, without a run key, every upload gets its own launch.
+
+Sharing a launch between jobs needs a Sulu server that supports it. With an older
+one, every upload creates its own launch, as before.
 
 ### GitHub Actions
 
 ```yaml
-- name: Run tests and stream to Sulu
-  env:
-    SULU_URL: ${{ secrets.SULU_URL }}
-    SULU_TOKEN: ${{ secrets.SULU_TOKEN }}
-    SULU_PROJECT_ID: ${{ secrets.SULU_PROJECT_ID }}
-  run: |
-    curl -fsSL https://raw.githubusercontent.com/ellyZz/suluctl/main/install.sh | sh
-    suluctl watch --results ./allure-results -- mvn test
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    env:
+      SULU_URL: ${{ secrets.SULU_URL }}
+      SULU_TOKEN: ${{ secrets.SULU_TOKEN }}
+      SULU_PROJECT_ID: ${{ secrets.SULU_PROJECT_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+      - run: npm ci && npx playwright install --with-deps
+      - run: npx playwright test --shard=${{ matrix.shard }}/3 --reporter=junit
+        env:
+          PLAYWRIGHT_JUNIT_OUTPUT_NAME: test-results/junit.xml
+      - name: Send results to Sulu
+        if: ${{ !cancelled() }}   # also when tests failed
+        run: |
+          curl -fsSL https://raw.githubusercontent.com/ellyZz/suluctl/main/install.sh | sh
+          suluctl upload --results test-results
 ```
 
 ### GitLab CI
 
+Set `SULU_URL`, `SULU_TOKEN` and `SULU_PROJECT_ID` under *Settings → CI/CD →
+Variables*; jobs get them by themselves.
+
 ```yaml
 test:
+  image: maven:3-eclipse-temurin-21
   script:
     - curl -fsSL https://raw.githubusercontent.com/ellyZz/suluctl/main/install.sh | sh
-    - suluctl watch --results ./allure-results -- mvn test
-  variables:
-    SULU_URL: $SULU_URL
-    SULU_TOKEN: $SULU_TOKEN
-    SULU_PROJECT_ID: $SULU_PROJECT_ID
+    - suluctl watch --results target/surefire-reports -- mvn test
 ```
+
+### Another CI system
+
+Pass a run key that is the same in all jobs and re-runs of one run, and whatever
+else you want to see on the launch. For example in Jenkins:
+
+```groovy
+withEnv(["SULU_RUN_KEY=jenkins:${env.JOB_NAME}:${env.BUILD_NUMBER}",
+         "SULU_BRANCH=${env.BRANCH_NAME}", "SULU_COMMIT=${env.GIT_COMMIT}",
+         "SULU_WORKFLOW=${env.JOB_NAME}", "SULU_RUN_URL=${env.BUILD_URL}"]) {
+    sh 'suluctl upload --results build/test-results'
+}
+```
+
+These values can be set in any CI system, and win over the detected ones:
+
+| Env var | Flag | Meaning |
+|---|---|---|
+| `SULU_CI_PROVIDER` | `--ci-provider` | CI system |
+| `SULU_REPOSITORY` | `--repository` | Repository, e.g. `acme/shop` |
+| `SULU_BRANCH` | `--branch` | Branch |
+| `SULU_TARGET_BRANCH` | `--target-branch` | Target branch of the pull request |
+| `SULU_DEFAULT_BRANCH` | `--default-branch` | Default branch of the repository |
+| `SULU_COMMIT` | `--commit` | Commit SHA |
+| `SULU_TITLE` | `--title` | Title of the pull request or commit |
+| `SULU_ACTOR` | `--actor` | Who started the run |
+| `SULU_PR_NUMBER` | `--pr-number` | Pull request number |
+| `SULU_PR_URL` | `--pr-url` | Pull request link |
+| `SULU_WORKFLOW` | `--workflow` | Workflow or pipeline name |
+| `SULU_RUN_URL` | `--run-url` | Link to the CI run |
+| `SULU_RUN_ATTEMPT` | `--run-attempt` | Attempt of the run, from 1. GitLab reports it since version 19.3. |
+
+Only these values are sent, never the rest of the environment.
 
 ## How it works
 
-- **`upload`** creates an import session on the Sulu server, then uploads files in batches (up to 100 files / 190 MB per request; files larger than 50 MB ride alone). After all batches are sent, it calls finish and prints a ledger summary with a direct link to the new launch.
-- **`watch`** polls the results directory every 2 seconds and uploads files once their size and modification time are stable across two consecutive scans. Changed files are re-uploaded — the server deduplicates identical files by checksum and collapses rewritten results by test identity (historyId). Captured console output ships on the same 2-second cadence, so it appears in the launch's Logs panel while the tests are still running. If Sulu is unreachable, `watch` runs the test command transparently and exits with its exit code.
-- **The server handles format detection** — allure-results JSON, allure container JSON, JUnit XML, and ZIP archives are all parsed server-side. Unknown file types are silently ignored and never cause an error.
+- **`upload`** creates an import session on the Sulu server, then uploads files in batches (up to 100 files / 190 MB per request; files larger than 50 MB ride alone). After all batches are sent, it finishes the session and prints a summary with a direct link to the new launch.
+- **`watch`** polls the results directory every 2 seconds and uploads files once their size and modification time are stable across two consecutive scans. Changed files are re-uploaded — the server deduplicates identical files by checksum and collapses rewritten results by test identity (historyId). Every 5 minutes it tells the server that the session is alive, so a long silent test does not end the launch. Captured console output ships on the same 2-second cadence, so it appears in the launch's Logs panel while the tests are still running. If Sulu is unreachable, `watch` runs the test command transparently and exits with its exit code.
+- **The server handles format detection** — allure-results JSON, allure container JSON, JUnit XML, and ZIP archives are all parsed server-side. Other files are ignored and listed in the summary.
 
 ### Sulu Jobs
 

@@ -28,6 +28,7 @@ Usage:
   suluctl version
 
 Config (flags override env): SULU_URL, SULU_TOKEN, SULU_PROJECT_ID, SULU_LAUNCH_NAME.
+In GitHub Actions and GitLab CI, jobs of one run share a launch; elsewhere set SULU_RUN_KEY.
 Run 'suluctl upload -h' or 'suluctl watch -h' for flags.
 `
 
