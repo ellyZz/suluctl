@@ -26,11 +26,41 @@ type LaunchRequest struct {
 	Environment string            `json:"environment,omitempty"`
 	Tags        []string          `json:"tags,omitempty"`
 	EnvVars     map[string]string `json:"envVars,omitempty"`
+	// RunKey names the CI run: sessions of a project with the same key share one launch.
+	RunKey  string  `json:"runKey,omitempty"`
+	Suite   string  `json:"suite,omitempty"`
+	Variant string  `json:"variant,omitempty"`
+	Source  *Source `json:"source,omitempty"`
+}
+
+// Source tells which CI run, branch and commit a launch comes from.
+type Source struct {
+	Provider      string `json:"provider,omitempty"`
+	Repository    string `json:"repository,omitempty"`
+	Branch        string `json:"branch,omitempty"`
+	TargetBranch  string `json:"targetBranch,omitempty"` // pull requests only
+	DefaultBranch string `json:"defaultBranch,omitempty"`
+	CommitSHA     string `json:"commitSha,omitempty"`
+	Title         string `json:"title,omitempty"`
+	Actor         string `json:"actor,omitempty"`
+	PRNumber      int    `json:"prNumber,omitempty"`
+	PRURL         string `json:"prUrl,omitempty"`
+	Workflow      string `json:"workflow,omitempty"`
+	RunURL        string `json:"runUrl,omitempty"`
+	RunAttempt    int    `json:"runAttempt,omitempty"`
 }
 
 type LaunchSession struct {
 	LaunchUUID string `json:"launchUuid"`
 	LaunchID   int64  `json:"launchId"`
+	// SessionID is empty when the server is older than parallel sessions.
+	SessionID string `json:"sessionId"`
+}
+
+// File is one file to upload; Name is its path relative to the results directory.
+type File struct {
+	Path string
+	Name string
 }
 
 // FileResult is one row of the per-file import ledger (mirrors ImportFileResultDto).
@@ -39,6 +69,13 @@ type FileResult struct {
 	Kind     string `json:"kind"`
 	Status   string `json:"status"`
 	Error    string `json:"error"`
+}
+
+// Resend reports whether the server failed on its own account, so that sending
+// the same file again can succeed. Error has the form "CODE: text".
+func (r FileResult) Resend() bool {
+	code, _, _ := strings.Cut(r.Error, ":")
+	return r.Status == "FAILED" && (code == "NOT_STORED" || code == "INTERNAL_ERROR")
 }
 
 // APIError is a non-2xx response. Status drives the retry policy; Message carries
