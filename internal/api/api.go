@@ -11,7 +11,6 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"path/filepath"
 	"strings"
 	"time"
 )
@@ -227,11 +226,19 @@ func (c *Client) CreateLaunch(req LaunchRequest) (LaunchSession, error) {
 
 type finishRequest struct {
 	ExecutionState string `json:"executionState,omitempty"`
+	SessionID      string `json:"sessionId,omitempty"`
 }
 
-func (c *Client) Finish(launchUUID, executionState string) error {
-	return c.postJSON("/api/import/launches/"+url.PathEscape(launchUUID)+"/finish",
-		finishRequest{ExecutionState: executionState}, nil)
+// Finish ends the session; the server ends the launch with its last open session.
+func (c *Client) Finish(s LaunchSession, executionState string) error {
+	return c.postJSON("/api/import/launches/"+url.PathEscape(s.LaunchUUID)+"/finish",
+		finishRequest{ExecutionState: executionState, SessionID: s.SessionID}, nil)
+}
+
+// KeepAlive tells the server that a silent session is still running.
+func (c *Client) KeepAlive(s LaunchSession) error {
+	return c.postJSON("/api/import/launches/"+url.PathEscape(s.LaunchUUID)+
+		"/sessions/"+url.PathEscape(s.SessionID)+"/keep-alive", nil, nil)
 }
 
 // LogEntry maps to the backend CreateLogEventRequest. Timestamp is ISO-8601 local
@@ -325,25 +332,28 @@ func (c *Client) ResolveTestCase(projectID int64, key string) (ResolveResult, bo
 }
 
 // UploadFiles streams the given files as one multipart request (parts named "files",
-// base file names — the server identifies results by content, not path). The body is
+// file names relative to the results directory). The body is
 // streamed via io.Pipe, never buffered whole in RAM. Files that fail to open are
 // skipped with a warning: in watch mode a file can legitimately vanish between scan
 // and send. Retries rebuild the request and re-read the files from disk.
-func (c *Client) UploadFiles(launchUUID string, paths []string) ([]FileResult, error) {
+func (c *Client) UploadFiles(s LaunchSession, files []File) ([]FileResult, error) {
 	var out struct {
 		Files []FileResult `json:"files"`
+	}
+	target := "/api/import/launches/" + url.PathEscape(s.LaunchUUID) + "/files"
+	if s.SessionID != "" {
+		target += "?sessionId=" + url.QueryEscape(s.SessionID)
 	}
 	err := c.withRetry("upload batch", func() error {
 		pr, pw := io.Pipe()
 		mw := multipart.NewWriter(pw)
-		req, err := c.newRequest(http.MethodPost,
-			"/api/import/launches/"+url.PathEscape(launchUUID)+"/files", pr)
+		req, err := c.newRequest(http.MethodPost, target, pr)
 		if err != nil {
 			pr.Close()
 			return err
 		}
 		go func() {
-			pw.CloseWithError(c.writeParts(mw, paths))
+			pw.CloseWithError(c.writeParts(mw, files))
 		}()
 		req.Header.Set("Content-Type", mw.FormDataContentType())
 		resp, err := c.Uploads.Do(req)
@@ -361,14 +371,14 @@ func (c *Client) UploadFiles(launchUUID string, paths []string) ([]FileResult, e
 }
 
 // writeParts writes one part per readable file and closes the multipart trailer.
-func (c *Client) writeParts(mw *multipart.Writer, paths []string) error {
-	for _, p := range paths {
-		f, err := os.Open(p)
+func (c *Client) writeParts(mw *multipart.Writer, files []File) error {
+	for _, file := range files {
+		f, err := os.Open(file.Path)
 		if err != nil {
-			c.logf("skipping %s: %v", p, err)
+			c.logf("skipping %s: %v", file.Path, err)
 			continue
 		}
-		part, err := mw.CreateFormFile("files", filepath.Base(p))
+		part, err := mw.CreateFormFile("files", file.Name)
 		if err == nil {
 			_, err = io.Copy(part, f)
 		}

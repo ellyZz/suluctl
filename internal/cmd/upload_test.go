@@ -213,8 +213,8 @@ func TestUploadSingleFile413IsIsolated(t *testing.T) {
 	writeFixture(t, dir, "a-result.json", "{}")
 	var out, errB bytes.Buffer
 	code := Upload([]string{"--results", dir, "--url", m.srv.URL, "--token", "t", "--project", "1"}, &out, &errB, "test")
-	if code != 0 {
-		t.Fatalf("413 on a single-file batch must be per-file, not total: exit %d (stderr: %s)", code, errB.String())
+	if code != 1 {
+		t.Fatalf("a failed file must end the upload with an error: exit %d (stderr: %s)", code, errB.String())
 	}
 	if !hasLine(out.String(), "failed     1") {
 		t.Errorf("summary must show the failed file:\n%s", out.String())

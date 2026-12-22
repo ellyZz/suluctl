@@ -17,8 +17,11 @@ import (
 	"github.com/ellyZz/suluctl/internal/upload"
 )
 
-// watchTick is a variable so tests can speed the polling loop up.
-var watchTick = 2 * time.Second
+// Variables so tests can speed the loop up.
+var (
+	watchTick         = 2 * time.Second
+	keepAliveInterval = 5 * time.Minute // shorter than the server's timeout for silent launches
+)
 
 // Watch implements `suluctl watch ... -- <cmd>`. Always exits with the wrapped
 // command's exit code; Sulu being unreachable only degrades streaming.
@@ -44,7 +47,7 @@ func Watch(args []string, out, errW io.Writer, version string) int {
 	fs.SetOutput(errW)
 	fs.StringVar(&results, "results", "", "results directory to watch (required)")
 	fs.StringVar(&cfg.URL, "url", cfg.URL, "Sulu base URL (env SULU_URL)")
-	fs.StringVar(&cfg.Token, "token", cfg.Token, "API token (env SULU_TOKEN)")
+	tokenFlag(fs, &cfg.Token, "API token (env SULU_TOKEN)")
 	fs.Int64Var(&cfg.ProjectID, "project", cfg.ProjectID, "project id (env SULU_PROJECT_ID)")
 	fs.StringVar(&cfg.LaunchName, "launch-name", cfg.LaunchName, "launch name (env SULU_LAUNCH_NAME)")
 	fs.StringVar(&cfg.LaunchUUID, "launch-uuid", cfg.LaunchUUID, "upload into an existing launch by clientUuid (env SULU_LAUNCH_UUID; set by Sulu Jobs)")
@@ -55,6 +58,7 @@ func Watch(args []string, out, errW io.Writer, version string) int {
 	fs.BoolVar(&clean, "clean", false, "empty the results dir before starting the command")
 	fs.BoolVar(&cfg.ShipConsole, "ship-console", cfg.ShipConsole,
 		"ship the wrapped command's console output to Sulu as launch-scoped logs (env SULU_SHIP_CONSOLE; default true)")
+	ctx := ciFlags(fs, errW)
 	if err := fs.Parse(cliArgs); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0
@@ -89,14 +93,7 @@ func Watch(args []string, out, errW io.Writer, version string) int {
 	// stderr on every 2 s tick during a Sulu outage; the failStreak warning
 	// below is the rate-limited signal the spec (§7.5) requires.
 
-	session, err := client.CreateLaunch(api.LaunchRequest{
-		ProjectID:   cfg.ProjectID,
-		ClientUUID:  cfg.LaunchUUID,
-		Name:        cfg.LaunchName,
-		Environment: cfg.Environment,
-		Tags:        cfg.Tags,
-		EnvVars:     cfg.EnvVars,
-	})
+	session, err := client.CreateLaunch(launchRequest(cfg, ctx))
 	if err != nil {
 		// fail-safe (spec §7): the test run must never be blocked by Sulu
 		fmt.Fprintf(errW, "WARNING: cannot create Sulu launch (%v) — running command without streaming\n", err)
@@ -145,7 +142,8 @@ func Watch(args []string, out, errW io.Writer, version string) int {
 		logFailStreak = 0
 	}
 
-	var responses, local []api.FileResult
+	var outcomes upload.Outcomes
+	var again []scan.FileState // failed on the server's side; one more try at the end
 	failStreak := 0
 	sessionClosed := false
 	uploadReady := func(files []scan.FileState) {
@@ -153,13 +151,12 @@ func Watch(args []string, out, errW io.Writer, version string) int {
 			return
 		}
 		for _, batch := range upload.Batches(files) {
-			res, err := client.UploadFiles(session.LaunchUUID, paths(batch))
+			failed, err := send(client, session, batch, &outcomes)
 			if err != nil {
 				if len(batch) == 1 && isolatableFileError(err, batch[0].Size) {
 					// oversize/413-class rejection of one file: record and don't
 					// retry unless the file changes on disk
-					local = append(local, api.FileResult{
-						FileName: filepath.Base(batch[0].Path), Status: "FAILED", Error: err.Error()})
+					outcomes.Reject(batch[0], err.Error())
 					scanner.MarkSent(batch)
 					continue
 				}
@@ -180,7 +177,7 @@ func Watch(args []string, out, errW io.Writer, version string) int {
 				return
 			}
 			failStreak = 0
-			responses = append(responses, res...)
+			again = append(again, failed...)
 			scanner.MarkSent(batch)
 		}
 	}
@@ -203,6 +200,13 @@ func Watch(args []string, out, errW io.Writer, version string) int {
 
 	ticker := time.NewTicker(watchTick)
 	defer ticker.Stop()
+	var keepAlive <-chan time.Time // stays nil, so never fires, without a session
+	if session.SessionID != "" {
+		t := time.NewTicker(keepAliveInterval)
+		defer t.Stop()
+		keepAlive = t.C
+	}
+	keepAliveFailed := false
 	var res exitResult
 loop:
 	for {
@@ -210,6 +214,11 @@ loop:
 		case <-ticker.C:
 			doScan(scanner.Scan)
 			shipLogs()
+		case <-keepAlive:
+			if err := client.KeepAlive(session); err != nil && !keepAliveFailed {
+				keepAliveFailed = true
+				fmt.Fprintf(errW, "WARNING: keep-alive failed (%v)\n", err)
+			}
 		case res = <-exitCh:
 			break loop
 		}
@@ -219,7 +228,11 @@ loop:
 	}
 
 	// final sweep: the writer exited, stability is moot
+	scanner.MarkUnsent(again)
 	doScan(scanner.SweepAll)
+	if left, err := scanner.SweepAll(); err == nil && len(left) > 0 {
+		fmt.Fprintf(errW, "WARNING: %d files were not sent to Sulu\n", len(left))
+	}
 	state := ""
 	if res.interrupted {
 		state = "STOPPED"
@@ -232,7 +245,7 @@ loop:
 		}
 		shipLogs() // final drain of anything the last tick didn't ship
 	}
-	finishAndReport(client, session, responses, local, state, false, out, errW, cfg.URL)
+	finishAndReport(client, session, &outcomes, state, out, errW, cfg.URL)
 	return mapExitCode(res.code)
 }
 

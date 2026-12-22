@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"mime"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -137,7 +138,7 @@ func TestFinishSendsState(t *testing.T) {
 		_ = json.NewDecoder(r.Body).Decode(&body)
 		mu.Unlock()
 	}))
-	if err := c.Finish("u-1", "STOPPED"); err != nil {
+	if err := c.Finish(LaunchSession{LaunchUUID: "u-1"}, "STOPPED"); err != nil {
 		t.Fatal(err)
 	}
 	mu.Lock()
@@ -145,7 +146,7 @@ func TestFinishSendsState(t *testing.T) {
 		t.Errorf("got %v", body)
 	}
 	mu.Unlock()
-	if err := c.Finish("u-1", ""); err != nil {
+	if err := c.Finish(LaunchSession{LaunchUUID: "u-1"}, ""); err != nil {
 		t.Fatal(err)
 	}
 	mu.Lock()
@@ -187,14 +188,16 @@ func TestUploadFilesMultipart(t *testing.T) {
 		}
 		mu.Lock()
 		for _, fh := range r.MultipartForm.File["files"] {
-			fileNames = append(fileNames, fh.Filename)
+			// fh.Filename drops the directory, like today's server
+			_, params, _ := mime.ParseMediaType(fh.Header.Get("Content-Disposition"))
+			fileNames = append(fileNames, params["filename"])
 		}
 		mu.Unlock()
 		_, _ = w.Write([]byte(`{"files":[{"fileName":"a-result.json","kind":"ALLURE_RESULT","status":"PARSED"},{"fileName":"b-result.json","kind":"ALLURE_RESULT","status":"PARSED"}]}`))
 	}))
-	res, err := c.UploadFiles("u-1", []string{
-		filepath.Join(dir, "a-result.json"),
-		filepath.Join(dir, "b-result.json"),
+	res, err := c.UploadFiles(LaunchSession{LaunchUUID: "u-1"}, []File{
+		{Path: filepath.Join(dir, "a-result.json"), Name: "x/a-result.json"},
+		{Path: filepath.Join(dir, "b-result.json"), Name: "b-result.json"},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -207,8 +210,8 @@ func TestUploadFilesMultipart(t *testing.T) {
 	if len(fileNames) != 2 {
 		t.Fatalf("want 2 parts named files, got %v", fileNames)
 	}
-	if fileNames[0] != "a-result.json" || fileNames[1] != "b-result.json" {
-		t.Errorf("file names must be base names: %v", fileNames)
+	if fileNames[0] != "x/a-result.json" || fileNames[1] != "b-result.json" {
+		t.Errorf("file names must be the relative ones: %v", fileNames)
 	}
 }
 
@@ -236,9 +239,9 @@ func TestUploadRetryRebuildsRequest(t *testing.T) {
 		mu.Unlock()
 		_, _ = w.Write([]byte(`{"files":[]}`))
 	}))
-	if _, err := c.UploadFiles("u-1", []string{
-		filepath.Join(dir, "a-result.json"),
-		filepath.Join(dir, "b-result.json"),
+	if _, err := c.UploadFiles(LaunchSession{LaunchUUID: "u-1"}, []File{
+		{Path: filepath.Join(dir, "a-result.json"), Name: "x/a-result.json"},
+		{Path: filepath.Join(dir, "b-result.json"), Name: "b-result.json"},
 	}); err != nil {
 		t.Fatal(err)
 	}
@@ -260,7 +263,7 @@ func TestUploadFilesSkipsUnopenable(t *testing.T) {
 		_, _ = w.Write([]byte(`{"files":[]}`))
 	}))
 	// a vanished file must be skipped, not fail the batch (watch-mode race)
-	_, err := c.UploadFiles("u-1", []string{filepath.Join(dir, "gone.json"), good})
+	_, err := c.UploadFiles(LaunchSession{LaunchUUID: "u-1"}, []File{{Path: filepath.Join(dir, "gone.json"), Name: "gone.json"}, {Path: good, Name: "ok-result.json"}})
 	if err != nil {
 		t.Fatal(err)
 	}

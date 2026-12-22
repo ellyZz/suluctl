@@ -21,7 +21,7 @@ func SyncIDs(args []string, out, errW io.Writer, version string) int {
 	fs := flag.NewFlagSet("sync-ids", flag.ContinueOnError)
 	fs.SetOutput(errW)
 	fs.StringVar(&cfg.URL, "url", cfg.URL, "Sulu base URL (env SULU_URL)")
-	fs.StringVar(&cfg.Token, "token", cfg.Token, "API token (env SULU_TOKEN)")
+	tokenFlag(fs, &cfg.Token, "API token (env SULU_TOKEN)")
 	fs.Int64Var(&cfg.ProjectID, "project", cfg.ProjectID, "project id (env SULU_PROJECT_ID)")
 	fs.StringVar(&framework, "framework", "", "force framework: testng|junit5|pytest|playwright|xunit (default: autodetect)")
 	fs.StringVar(&pkg, "package", "", "Java base package (default: detected)")
