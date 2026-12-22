@@ -65,6 +65,13 @@ func (s *Scanner) MarkSent(files []FileState) {
 	}
 }
 
+// MarkUnsent makes the next scan return these files again.
+func (s *Scanner) MarkUnsent(files []FileState) {
+	for _, f := range files {
+		delete(s.sent, f.Path)
+	}
+}
+
 func (s *Scanner) snapshot() (map[string]FileState, error) {
 	if _, err := os.Stat(s.dir); err != nil {
 		if os.IsNotExist(err) {

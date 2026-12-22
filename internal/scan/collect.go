@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 	"time"
@@ -12,6 +13,7 @@ import (
 // FileState identifies a file's content state at observation time.
 type FileState struct {
 	Path    string
+	Name    string // path relative to the results directory, with "/"
 	Size    int64
 	ModTime time.Time
 }
@@ -49,7 +51,7 @@ func collect(results string) ([]FileState, error) {
 		if !info.Mode().IsRegular() {
 			return nil, fmt.Errorf("--results %q is not a regular file", results)
 		}
-		return []FileState{{Path: results, Size: info.Size(), ModTime: info.ModTime()}}, nil
+		return []FileState{{Path: results, Name: filepath.Base(results), Size: info.Size(), ModTime: info.ModTime()}}, nil
 	}
 	// Only treat as a glob pattern when the path actually contains meta characters.
 	// A meta-character-free path that failed stat (e.g. a dangling symlink) is
@@ -62,33 +64,49 @@ func collect(results string) ([]FileState, error) {
 	if err != nil {
 		return nil, fmt.Errorf("bad --results pattern %q: %w", results, err)
 	}
+	root := globRoot(results)
 	var out []FileState
 	for _, m := range matches {
 		if m == results {
 			continue // guard against a Glob returning the pattern itself
 		}
 		// Skip glob matches whose stat fails (e.g. dangling symlinks).
-		if _, serr := os.Stat(m); serr != nil {
+		info, serr := os.Stat(m)
+		if serr != nil {
 			continue
 		}
 		sub, err := collect(m)
 		if err != nil {
 			return nil, err
 		}
+		prefix := m
+		if !info.IsDir() {
+			prefix = filepath.Dir(m)
+		}
+		if rel, err := filepath.Rel(root, prefix); err == nil {
+			for i := range sub {
+				sub[i].Name = path.Join(filepath.ToSlash(rel), sub[i].Name)
+			}
+		}
 		out = append(out, sub...)
 	}
 	return out, nil
+}
+
+// globRoot is the directory a pattern starts from: its part before the first wildcard.
+func globRoot(pattern string) string {
+	return filepath.Dir(pattern[:strings.IndexAny(pattern+"*", "*?[")] + "x")
 }
 
 // walkDir returns all regular files under dir, skipping symlinks, dot-files,
 // dot-dirs, and other irregular files.
 func walkDir(dir string) ([]FileState, error) {
 	var out []FileState
-	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+	err := filepath.WalkDir(dir, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return nil // file vanished mid-walk — skip
 		}
-		if strings.HasPrefix(d.Name(), ".") && path != dir {
+		if strings.HasPrefix(d.Name(), ".") && p != dir {
 			if d.IsDir() {
 				return filepath.SkipDir
 			}
@@ -101,7 +119,11 @@ func walkDir(dir string) ([]FileState, error) {
 		if err != nil {
 			return nil
 		}
-		out = append(out, FileState{Path: path, Size: info.Size(), ModTime: info.ModTime()})
+		rel, err := filepath.Rel(dir, p)
+		if err != nil {
+			return err
+		}
+		out = append(out, FileState{Path: p, Name: filepath.ToSlash(rel), Size: info.Size(), ModTime: info.ModTime()})
 		return nil
 	})
 	return out, err
