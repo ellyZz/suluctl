@@ -9,7 +9,8 @@ import (
 	"testing"
 )
 
-// mockSulu implements the 4 import endpoints with an in-memory ledger.
+// mockSulu implements the import endpoints with an in-memory ledger. By default
+// it is an older server; with sessionID set it answers like one that has sessions.
 type mockSulu struct {
 	mu            sync.Mutex
 	srv           *httptest.Server
@@ -23,6 +24,11 @@ type mockSulu struct {
 	uploads       int
 	logs          []map[string]any
 	logPosts      int
+	sessionID     string
+	fileSessions  []string // sessionId of every /files request
+	keepAlives    int
+	answers       map[string][]string // file name → its next answers, "STATUS" or "STATUS CODE: text"
+	kinds         map[string]string   // file name → kind, when not ALLURE_RESULT
 }
 
 func newMockSulu(t *testing.T) *mockSulu {
@@ -35,7 +41,11 @@ func newMockSulu(t *testing.T) *mockSulu {
 		_ = json.NewDecoder(r.Body).Decode(&m.createReq)
 		m.mu.Unlock()
 		w.WriteHeader(http.StatusCreated)
-		_, _ = w.Write([]byte(`{"launchUuid":"mock-uuid","launchId":42}`))
+		answer := map[string]any{"launchUuid": "mock-uuid", "launchId": 42}
+		if m.sessionID != "" {
+			answer["sessionId"], answer["resumed"] = m.sessionID, false
+		}
+		_ = json.NewEncoder(w).Encode(answer)
 	})
 	mux.HandleFunc("POST /api/import/launches/mock-uuid/files", func(w http.ResponseWriter, r *http.Request) {
 		m.mu.Lock()
@@ -58,16 +68,35 @@ func newMockSulu(t *testing.T) *mockSulu {
 			return
 		}
 		m.uploads++
+		m.fileSessions = append(m.fileSessions, r.URL.Query().Get("sessionId"))
 		if err := r.ParseMultipartForm(64 << 20); err != nil {
 			t.Error(err)
 		}
 		var rows []map[string]string
 		for _, fh := range r.MultipartForm.File["files"] {
 			row := map[string]string{"fileName": fh.Filename, "kind": "ALLURE_RESULT", "status": "PARSED"}
-			m.ledger = append(m.ledger, row)
+			if k := m.kinds[fh.Filename]; k != "" {
+				row["kind"] = k
+			}
+			if next := m.answers[fh.Filename]; len(next) > 0 {
+				row["status"], row["error"], _ = strings.Cut(next[0], " ")
+				m.answers[fh.Filename] = next[1:]
+			}
+			if !strings.HasPrefix(row["error"], "NOT_STORED") { // such a file leaves no trace
+				m.ledger = append(m.ledger, row)
+			}
 			rows = append(rows, row)
 		}
 		_ = json.NewEncoder(w).Encode(map[string]any{"files": rows})
+	})
+	mux.HandleFunc("POST /api/import/launches/mock-uuid/sessions/{session}/keep-alive", func(w http.ResponseWriter, r *http.Request) {
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		if r.PathValue("session") != m.sessionID {
+			t.Errorf("keep-alive for session %q", r.PathValue("session"))
+		}
+		m.keepAlives++
+		w.WriteHeader(http.StatusNoContent)
 	})
 	mux.HandleFunc("POST /api/import/launches/mock-uuid/finish", func(w http.ResponseWriter, r *http.Request) {
 		m.mu.Lock()
@@ -99,10 +128,12 @@ func newMockSulu(t *testing.T) *mockSulu {
 	return m
 }
 
-// neutralizeEnv keeps the user's real SULU_* env out of hermetic tests.
+// neutralizeEnv keeps the real SULU_* and CI environment out of hermetic tests:
+// they themselves run in GitHub Actions.
 func neutralizeEnv(t *testing.T) {
 	t.Helper()
-	for _, k := range []string{"SULU_URL", "SULU_TOKEN", "SULU_PROJECT_ID", "SULU_LAUNCH_NAME", "SULU_LAUNCH_UUID"} {
+	for _, k := range []string{"SULU_URL", "SULU_TOKEN", "SULU_PROJECT_ID", "SULU_LAUNCH_NAME", "SULU_LAUNCH_UUID",
+		"SULU_RUN_KEY", "SULU_SUITE", "SULU_VARIANT", "SULU_BRANCH", "SULU_PR_NUMBER", "GITHUB_ACTIONS", "GITLAB_CI"} {
 		t.Setenv(k, "")
 	}
 }

@@ -44,7 +44,7 @@ func Sync(args []string, out, errW io.Writer, version string) int {
 	fs.StringVar(&specsDir, "specs", "", "spec directory (default <dir>/openspec/specs)")
 	fs.Var(&results, "results", "test report directory, file, or glob (repeatable; default: conventional locations under <dir>)")
 	fs.StringVar(&cfg.URL, "url", cfg.URL, "Sulu base URL (env SULU_URL; default the local instance, "+localURL+")")
-	fs.StringVar(&cfg.Token, "token", cfg.Token, "API token (env SULU_TOKEN; default the local instance's, from <data>/token)")
+	tokenFlag(fs, &cfg.Token, "API token (env SULU_TOKEN; default the local instance's, from <data>/token)")
 	fs.StringVar(&dataDir, "data", filepath.Join(home, ".sulu"), "data directory of the local instance")
 	fs.Int64Var(&cfg.ProjectID, "project", cfg.ProjectID, "project id (env SULU_PROJECT_ID; default: the project named after the repository directory, created if absent)")
 	fs.StringVar(&cfg.LaunchName, "launch-name", cfg.LaunchName, "launch name (env SULU_LAUNCH_NAME)")
@@ -125,11 +125,11 @@ func Sync(args []string, out, errW io.Writer, version string) int {
 			return report("creating the launch", err)
 		}
 		for _, batch := range upload.Batches(repo.files) {
-			if _, err := client.UploadFiles(session.LaunchUUID, paths(batch)); err != nil {
+			if _, err := client.UploadFiles(session, toFiles(batch)); err != nil {
 				return report("uploading reports", err)
 			}
 		}
-		if err := client.Finish(session.LaunchUUID, ""); err != nil {
+		if err := client.Finish(session, ""); err != nil {
 			return report("finishing the launch", err)
 		}
 		fmt.Fprintf(errW, "launch: %s/app/launches/%d\n", cfg.URL, session.LaunchID)

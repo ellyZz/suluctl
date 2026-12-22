@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"syscall"
 	"testing"
 )
@@ -131,5 +132,40 @@ func TestCollectRejectsIrregularFile(t *testing.T) {
 	}
 	if _, err := Collect(fifo); err == nil {
 		t.Error("irregular file must be rejected")
+	}
+}
+
+func TestNamesAreRelativeToTheResultsDirectory(t *testing.T) {
+	dir := t.TempDir()
+	writeFile(t, filepath.Join(dir, "results", "a", "test-failed-1.png"), "1")
+	writeFile(t, filepath.Join(dir, "results", "b", "test-failed-1.png"), "2")
+	results := filepath.Join(dir, "results")
+
+	scanned, err := NewScanner(results).SweepAll()
+	if err != nil {
+		t.Fatal(err)
+	}
+	check := func(what string, files []FileState, want ...string) {
+		t.Helper()
+		var got []string
+		for _, f := range files {
+			got = append(got, f.Name)
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("%s: want %v, got %v", what, want, got)
+		}
+	}
+	check("watched directory", scanned, "a/test-failed-1.png", "b/test-failed-1.png")
+	for pattern, want := range map[string][]string{
+		results: {"a/test-failed-1.png", "b/test-failed-1.png"},
+		filepath.Join(results, "a", "test-failed-1.png"): {"test-failed-1.png"},
+		filepath.Join(results, "*", "*.png"):             {"a/test-failed-1.png", "b/test-failed-1.png"},
+		filepath.Join(dir, "res*"):                       {"results/a/test-failed-1.png", "results/b/test-failed-1.png"},
+	} {
+		files, err := Collect(pattern)
+		if err != nil {
+			t.Fatal(err)
+		}
+		check(pattern, files, want...)
 	}
 }
